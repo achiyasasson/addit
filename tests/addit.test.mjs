@@ -272,6 +272,83 @@ test('Full OAuth 2.1 + PKCE + Dynamic Registration flow (Meta Muse / Claude / Ch
   }
 });
 
+test('Email Registration, Login, Session Persistence, and Multi-User List Isolation', async () => {
+  const { server } = createAddItServer({ dbPath: ':memory:' });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    // 1. Register User A with email & password
+    const regA = await fetch(`${base}/api/v1/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'maya@example.com', password: 'secret123', name: 'מאיה' }),
+    }).then((r) => r.json());
+    assert.equal(regA.user.email, 'maya@example.com');
+    assert.ok(regA.session_token.startsWith('addit_sess_'));
+
+    // 2. Duplicate registration blocked
+    const dup = await fetch(`${base}/api/v1/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'MAYA@example.com', password: 'secret123' }),
+    });
+    assert.equal(dup.status, 400);
+
+    // 3. Wrong password rejected
+    const badLogin = await fetch(`${base}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'maya@example.com', password: 'wrongpassword' }),
+    });
+    assert.equal(badLogin.status, 401);
+
+    // 4. Correct login succeeds & /auth/me returns user
+    const loginA = await fetch(`${base}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'maya@example.com', password: 'secret123' }),
+    }).then((r) => r.json());
+    assert.equal(loginA.user.name, 'מאיה');
+
+    const meA = await fetch(`${base}/api/v1/auth/me`, {
+      headers: { 'X-Session-Token': loginA.session_token },
+    }).then((r) => r.json());
+    assert.equal(meA.user.email, 'maya@example.com');
+
+    // 5. User A has her own isolated starter lists (not User B's lists)
+    const listsA = await fetch(`${base}/api/v1/lists`, {
+      headers: { 'X-Session-Token': loginA.session_token },
+    }).then((r) => r.json());
+    assert.equal(listsA.lists.length, 2);
+
+    const regB = await fetch(`${base}/api/v1/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'omer@example.com', password: 'password99', name: 'עומר' }),
+    }).then((r) => r.json());
+    const listsB = await fetch(`${base}/api/v1/lists`, {
+      headers: { 'X-Session-Token': regB.session_token },
+    }).then((r) => r.json());
+    assert.notEqual(listsA.lists[0].id, listsB.lists[0].id);
+
+    // 6. User B joins User A's list via share code and now sees it!
+    const joinRes = await fetch(`${base}/api/v1/lists/join`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Session-Token': regB.session_token },
+      body: JSON.stringify({ share_code: listsA.lists[0].share_code }),
+    }).then((r) => r.json());
+    assert.equal(joinRes.list.id, listsA.lists[0].id);
+    const listsBAfter = await fetch(`${base}/api/v1/lists`, {
+      headers: { 'X-Session-Token': regB.session_token },
+    }).then((r) => r.json());
+    assert.equal(listsBAfter.lists.length, 3);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('Local Stdio MCP Server responds to JSON-RPC initialize & tools/list', async () => {
   const stdioPath = path.resolve(__dirname, '..', 'server', 'mcp-stdio.mjs');
   const child = spawn(process.execPath, [stdioPath], {

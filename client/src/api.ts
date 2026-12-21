@@ -20,6 +20,22 @@ let currentActorName = 'אחיה';
 let staticMode = false;
 
 const DEFAULT_REMOTE_API = 'https://as12.tail161a3b.ts.net';
+const SESSION_KEY = 'addit.sessionToken';
+
+export function getSessionToken(): string {
+  try {
+    return localStorage.getItem(SESSION_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setSessionToken(tok: string | null) {
+  try {
+    if (tok) localStorage.setItem(SESSION_KEY, tok);
+    else localStorage.removeItem(SESSION_KEY);
+  } catch {}
+}
 
 function getApiBase() {
   if (typeof window === 'undefined') return '';
@@ -38,9 +54,11 @@ export function setCurrentActorName(name: string) {
 }
 
 async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const sessionTok = getSessionToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'X-Actor-Name': encodeURIComponent(currentActorName),
+    ...(sessionTok ? { 'X-Session-Token': sessionTok } : {}),
     ...(init.headers as Record<string, string> | undefined),
   };
   const res = await fetch(`${getApiBase()}${path}`, { ...init, headers });
@@ -77,10 +95,71 @@ async function withFallback<T>(onlineFn: () => Promise<T>, offlineFn: () => T): 
 }
 
 export const api = {
+  register: async (body: { email: string; password: string; name?: string }) => {
+    const res = await withFallback(
+      () => req<{ user: User; session_token: string }>('/api/v1/auth/register', { method: 'POST', body: JSON.stringify(body) }),
+      () => {
+        const displayName = body.name || body.email.split('@')[0];
+        const user: User = { id: 'usr_local', name: displayName, email: body.email.toLowerCase(), initials: displayName.slice(0, 2), color: '#0E2A47' };
+        localStorage.setItem('addit.localUser', JSON.stringify(user));
+        return { user, session_token: 'addit_sess_local' };
+      }
+    );
+    setSessionToken(res.session_token);
+    setCurrentActorName(res.user.name);
+    return res;
+  },
+
+  login: async (body: { email: string; password: string }) => {
+    const res = await withFallback(
+      () => req<{ user: User; session_token: string }>('/api/v1/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+      () => {
+        const displayName = body.email.split('@')[0];
+        const user: User = { id: 'usr_local', name: displayName, email: body.email.toLowerCase(), initials: displayName.slice(0, 2), color: '#0E2A47' };
+        localStorage.setItem('addit.localUser', JSON.stringify(user));
+        return { user, session_token: 'addit_sess_local' };
+      }
+    );
+    setSessionToken(res.session_token);
+    setCurrentActorName(res.user.name);
+    return res;
+  },
+
+  me: () =>
+    withFallback(
+      () => req<{ user: User | null }>('/api/v1/auth/me'),
+      () => {
+        try {
+          const raw = localStorage.getItem('addit.localUser');
+          return { user: raw ? (JSON.parse(raw) as User) : null };
+        } catch {
+          return { user: null };
+        }
+      }
+    ),
+
+  logout: async () => {
+    try {
+      await req('/api/v1/auth/logout', { method: 'POST' });
+    } catch {}
+    setSessionToken(null);
+    try { localStorage.removeItem('addit.localUser'); } catch {}
+  },
+
+  updateProfile: (body: { name?: string; current_password?: string; new_password?: string; color?: string }) =>
+    withFallback(
+      () => req<{ user: User }>('/api/v1/auth/profile', { method: 'PATCH', body: JSON.stringify(body) }),
+      () => {
+        const name = body.name || currentActorName;
+        return { user: { id: 'usr_local', name, email: 'local@addit', initials: name.slice(0, 2), color: body.color || '#0E2A47' } };
+      }
+    ),
+
   bootstrap: () =>
     withFallback(
       () =>
         req<{
+          current_user?: User | null;
           lists: ShoppingList[];
           categories: Category[];
           units: UnitOption[];
@@ -90,7 +169,7 @@ export const api = {
           online_clients: number;
           mcp_require_token: boolean;
         }>('/api/v1/bootstrap'),
-      () => standaloneApi.bootstrap()
+      () => ({ current_user: null, ...standaloneApi.bootstrap() })
     ),
 
   getList: (id: string) =>

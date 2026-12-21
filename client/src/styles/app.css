@@ -1981,6 +1981,128 @@
   }
 }
 
+/* ---------- Authentic AddIt Email Login & Registration Screen ---------- */
+.auth-shell {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  background: var(--color-bg);
+}
+
+.auth-hero {
+  background: var(--color-header-bg);
+  color: var(--color-header-text);
+  padding: var(--space-6) var(--space-6);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-5);
+}
+
+.auth-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.auth-hero-copy {
+  max-width: 440px;
+}
+
+.auth-hero-title {
+  margin: 0;
+  font-size: var(--text-screen);
+  font-weight: var(--weight-bold);
+  line-height: var(--lh-tight);
+  color: var(--color-header-text);
+}
+
+.auth-hero-desc {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-body);
+  color: var(--color-header-muted);
+}
+
+.auth-preview-card {
+  max-width: 400px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  box-shadow: var(--shadow-float);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.auth-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: var(--space-3);
+  border-bottom: var(--border-flat);
+}
+
+.auth-preview-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 0;
+}
+
+.auth-form-pane {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 430px;
+  background: var(--color-surface);
+  border: var(--border-flat);
+  border-radius: var(--radius-sheet);
+  padding: var(--space-5);
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.sb-account-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-radius: var(--radius-button);
+  background: var(--color-bg);
+  border: var(--border-flat);
+}
+
+@media (max-width: 900px) {
+  .auth-shell {
+    grid-template-columns: 1fr;
+    align-content: start;
+  }
+
+  .auth-hero {
+    padding: var(--space-4) var(--space-4) var(--space-6);
+    border-radius: 0 0 var(--radius-header) var(--radius-header);
+    gap: var(--space-3);
+  }
+
+  .auth-hero-title {
+    font-size: var(--text-title);
+  }
+
+  .auth-form-pane {
+    padding: 0 var(--space-4) var(--space-6);
+    margin-top: -20px;
+  }
+}
+
 @media (max-width: 600px) {
   .grid-2 {
     grid-template-columns: 1fr;

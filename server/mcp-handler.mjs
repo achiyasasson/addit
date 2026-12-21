@@ -315,8 +315,8 @@ export function createMcpHandler(repo, { onMutate = () => {}, onWebhook = () => 
     return { ok: true };
   }
 
-  function resolveList(listIdOrName, tokenInfo) {
-    const lst = repo.findListByNameOrId(listIdOrName);
+  function resolveList(listIdOrName, tokenInfo, userId = null) {
+    const lst = repo.findListByNameOrId(listIdOrName, userId || tokenInfo?.user_id || null);
     if (!lst) throw new Error(`לא נמצאה רשימה בשם או מזהה "${listIdOrName}"`);
     const perm = checkScope(tokenInfo, 'read', lst.id);
     if (!perm.ok) throw new Error(perm.error);
@@ -328,6 +328,7 @@ export function createMcpHandler(repo, { onMutate = () => {}, onWebhook = () => 
     const agentName = ctx.agentName || ctx.tokenInfo?.name || 'AI Agent';
     const transport = ctx.transport || 'mcp-http';
     const tokenId = ctx.tokenInfo?.id || null;
+    const ownerUserId = ctx.userId || ctx.tokenInfo?.user_id || null;
     const actor = { name: agentName, type: 'agent', agentName };
 
     const toolDef = MCP_TOOLS.find((t) => t.name === toolName);
@@ -347,14 +348,14 @@ export function createMcpHandler(repo, { onMutate = () => {}, onWebhook = () => 
 
       switch (toolName) {
         case 'list_lists': {
-          const lists = repo.getLists();
+          const lists = repo.getLists(ownerUserId);
           result = { lists };
           summary = `${lists.length} lists returned`;
           break;
         }
 
         case 'get_list': {
-          const lst = resolveList(args.list_id, ctx.tokenInfo);
+          const lst = resolveList(args.list_id, ctx.tokenInfo, ownerUserId);
           const full = repo.getListById(lst.id);
           const cats = repo.getCategories();
           const catMap = Object.fromEntries(cats.map((c) => [c.id, c]));
@@ -382,7 +383,7 @@ export function createMcpHandler(repo, { onMutate = () => {}, onWebhook = () => 
         }
 
         case 'create_list': {
-          const created = repo.createList({ name: args.name, type: args.type || 'shopping', color: args.color || '#0E2A47' });
+          const created = repo.createList({ name: args.name, type: args.type || 'shopping', color: args.color || '#0E2A47', ownerUserId: ownerUserId || 'usr_owner' });
           result = { list: created };
           summary = `Created list "${created.name}" (${created.type})`;
           onMutate({ type: 'list.created', listId: created.id, actor: agentName, message: `${agentName} יצר רשימה: ${created.name}` });
@@ -391,7 +392,7 @@ export function createMcpHandler(repo, { onMutate = () => {}, onWebhook = () => 
         }
 
         case 'add_items': {
-          const lst = resolveList(args.list_id, ctx.tokenInfo);
+          const lst = resolveList(args.list_id, ctx.tokenInfo, ownerUserId);
           const permW = checkScope(ctx.tokenInfo, 'write', lst.id);
           if (!permW.ok) throw new Error(permW.error);
           const rawItems = Array.isArray(args.items) ? args.items : [];
@@ -613,7 +614,7 @@ export function createMcpHandler(repo, { onMutate = () => {}, onWebhook = () => 
         }
 
         case 'get_receipts': {
-          const receipts = repo.getReceipts();
+          const receipts = repo.getReceipts(ownerUserId);
           result = { receipts };
           summary = `${receipts.length} receipts`;
           break;
@@ -623,7 +624,7 @@ export function createMcpHandler(repo, { onMutate = () => {}, onWebhook = () => 
           let items = Array.isArray(args.items) ? args.items : [];
           let listId = null;
           if (items.length === 0 && args.list_id) {
-            const lst = resolveList(args.list_id, ctx.tokenInfo);
+            const lst = resolveList(args.list_id, ctx.tokenInfo, ownerUserId);
             listId = lst.id;
             const full = repo.getListById(lst.id);
             const checked = full.items.filter((i) => i.checked);
@@ -636,6 +637,7 @@ export function createMcpHandler(repo, { onMutate = () => {}, onWebhook = () => 
           }
           const receipt = repo.createReceipt({
             list_id: listId,
+            user_id: ownerUserId || 'usr_owner',
             store_name: args.store_name,
             branch: args.branch || '',
             total: args.total,

@@ -429,8 +429,17 @@ export function createRepo(db) {
     return true;
   }
 
-  function getLists() {
-    const lists = db.prepare('SELECT * FROM lists ORDER BY sort_order ASC, created_at ASC').all();
+  function getLists(userId = null) {
+    const lists = userId
+      ? db
+          .prepare(`
+            SELECT l.* FROM lists l
+            JOIN list_members lm ON lm.list_id = l.id
+            WHERE lm.user_id = ?
+            ORDER BY l.sort_order ASC, l.created_at ASC
+          `)
+          .all(userId)
+      : db.prepare('SELECT * FROM lists ORDER BY sort_order ASC, created_at ASC').all();
     return lists.map((lst) => {
       const counts = db.prepare(`
         SELECT
@@ -494,14 +503,33 @@ export function createRepo(db) {
     };
   }
 
-  function findListByNameOrId(idOrName) {
+  function findListByNameOrId(idOrName, userId = null) {
     if (!idOrName) {
+      if (userId) {
+        return db
+          .prepare(`
+            SELECT l.* FROM lists l
+            JOIN list_members lm ON lm.list_id = l.id
+            WHERE lm.user_id = ?
+            ORDER BY l.sort_order ASC LIMIT 1
+          `)
+          .get(userId);
+      }
       return db.prepare('SELECT * FROM lists ORDER BY sort_order ASC LIMIT 1').get();
     }
     const byId = db.prepare('SELECT * FROM lists WHERE id = ?').get(idOrName);
     if (byId) return byId;
     const lower = String(idOrName).trim().toLowerCase();
-    const all = db.prepare('SELECT * FROM lists ORDER BY sort_order ASC').all();
+    const all = userId
+      ? db
+          .prepare(`
+            SELECT l.* FROM lists l
+            JOIN list_members lm ON lm.list_id = l.id
+            WHERE lm.user_id = ?
+            ORDER BY l.sort_order ASC
+          `)
+          .all(userId)
+      : db.prepare('SELECT * FROM lists ORDER BY sort_order ASC').all();
     return (
       all.find((l) => l.name.toLowerCase() === lower) ||
       all.find((l) => l.name.toLowerCase().includes(lower)) ||
@@ -509,7 +537,7 @@ export function createRepo(db) {
     );
   }
 
-  function createList({ name, type = 'shopping', color = '#0E2A47' }) {
+  function createList({ name, type = 'shopping', color = '#0E2A47', ownerUserId = 'usr_owner' }) {
     const id = createId('lst');
     const ts = nowIso();
     const maxOrder = db.prepare('SELECT COALESCE(MAX(sort_order), 0) as m FROM lists').get().m;
@@ -518,7 +546,7 @@ export function createRepo(db) {
       'INSERT INTO lists (id, name, type, color, share_code, view_mode, header_style, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).run(id, name.trim(), type === 'tasks' ? 'tasks' : 'shopping', color, shareCode, 'rows', 'classic', maxOrder + 1, ts, ts);
     db.prepare('INSERT OR IGNORE INTO list_members (list_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)').run(
-      id, 'usr_owner', 'owner', ts
+      id, ownerUserId || 'usr_owner', 'owner', ts
     );
     return getListById(id);
   }
@@ -544,13 +572,16 @@ export function createRepo(db) {
     return true;
   }
 
-  function joinListByShareCode(shareCode, { name, email }) {
+  function joinListByShareCode(shareCode, { name, email, userId = null }) {
     const lst = db.prepare('SELECT * FROM lists WHERE UPPER(share_code) = UPPER(?)').get(String(shareCode || '').trim());
     if (!lst) return null;
-    const cleanName = String(name || 'אורח').trim();
-    const cleanEmail = String(email || `${createId('guest')}@family.local`).trim().toLowerCase();
-    let user = db.prepare('SELECT * FROM users WHERE email = ?').get(cleanEmail);
     const ts = nowIso();
+    let user = userId ? db.prepare('SELECT * FROM users WHERE id = ?').get(userId) : null;
+    const cleanName = user?.name || String(name || 'אורח').trim();
+    const cleanEmail = user?.email || String(email || `${createId('guest')}@family.local`).trim().toLowerCase();
+    if (!user) {
+      user = db.prepare('SELECT * FROM users WHERE email = ?').get(cleanEmail);
+    }
     if (!user) {
       const uid = createId('usr');
       const initials = cleanName.slice(0, 2);
@@ -865,24 +896,27 @@ export function createRepo(db) {
   }
 
   // ---------- Receipts ----------
-  function getReceipts() {
-    return db.prepare('SELECT * FROM receipts ORDER BY purchased_at DESC, created_at DESC').all().map((r) => ({
+  function getReceipts(userId = null) {
+    const rows = userId
+      ? db.prepare('SELECT * FROM receipts WHERE user_id = ? OR user_id IS NULL ORDER BY purchased_at DESC, created_at DESC').all(userId)
+      : db.prepare('SELECT * FROM receipts ORDER BY purchased_at DESC, created_at DESC').all();
+    return rows.map((r) => ({
       ...r,
       items: safeJson(r.items_json, []),
     }));
   }
 
-  function createReceipt({ list_id = null, store_name, branch = '', total, purchased_at, items = [], notes = '' }) {
+  function createReceipt({ list_id = null, user_id = 'usr_owner', store_name, branch = '', total, purchased_at, items = [], notes = '' }) {
     const id = createId('rec');
     const ts = nowIso();
     const computedTotal = total !== undefined && Number(total) > 0
       ? Number(total)
       : Number(items.reduce((s, it) => s + (Number(it.amount) || 1) * (Number(it.price) || 0), 0).toFixed(2));
     db.prepare(`
-      INSERT INTO receipts (id, list_id, store_name, branch, total, purchased_at, items_json, notes, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO receipts (id, list_id, user_id, store_name, branch, total, purchased_at, items_json, notes, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
-      id, list_id, store_name.trim(), branch.trim(), computedTotal,
+      id, list_id, user_id || 'usr_owner', store_name.trim(), branch.trim(), computedTotal,
       purchased_at || ts.slice(0, 10), JSON.stringify(items), notes.trim(), ts
     );
     const created = db.prepare('SELECT * FROM receipts WHERE id = ?').get(id);
@@ -895,16 +929,16 @@ export function createRepo(db) {
   }
 
   // ---------- AI Agent Tokens, 8-Char Pairing Codes, Webhooks & Audit Log ----------
-  function createAgentToken({ name, client_type = 'mcp', scopes = ['read', 'write'], list_ids = [] }) {
+  function createAgentToken({ name, client_type = 'mcp', scopes = ['read', 'write'], list_ids = [], user_id = 'usr_owner' }) {
     const id = createId('agt');
     const plain = `addit_sk_${crypto.randomBytes(20).toString('hex')}`;
     const prefix = plain.slice(0, 16);
     const hash = hashToken(plain);
     const ts = nowIso();
     db.prepare(`
-      INSERT INTO agent_tokens (id, name, client_type, token_hash, token_prefix, scopes_json, list_ids_json, active, call_count, last_used_at, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 1, 0, NULL, ?)
-    `).run(id, name.trim(), client_type, hash, prefix, JSON.stringify(scopes), JSON.stringify(list_ids), ts);
+      INSERT INTO agent_tokens (id, name, client_type, token_hash, token_prefix, scopes_json, list_ids_json, user_id, active, call_count, last_used_at, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 0, NULL, ?)
+    `).run(id, name.trim(), client_type, hash, prefix, JSON.stringify(scopes), JSON.stringify(list_ids), user_id || 'usr_owner', ts);
     const row = db.prepare('SELECT * FROM agent_tokens WHERE id = ?').get(id);
     return {
       ...hydrateToken(row),
@@ -919,6 +953,7 @@ export function createRepo(db) {
       name: row.name,
       client_type: row.client_type,
       token_prefix: row.token_prefix,
+      user_id: row.user_id || 'usr_owner',
       scopes: safeJson(row.scopes_json, ['read', 'write']),
       list_ids: safeJson(row.list_ids_json, []),
       active: Boolean(row.active),
@@ -928,8 +963,11 @@ export function createRepo(db) {
     };
   }
 
-  function listAgentTokens() {
-    return db.prepare('SELECT * FROM agent_tokens ORDER BY created_at DESC').all().map(hydrateToken);
+  function listAgentTokens(userId = null) {
+    const rows = userId
+      ? db.prepare('SELECT * FROM agent_tokens WHERE user_id = ? ORDER BY created_at DESC').all(userId)
+      : db.prepare('SELECT * FROM agent_tokens ORDER BY created_at DESC').all();
+    return rows.map(hydrateToken);
   }
 
   function verifyAgentToken(plainToken) {

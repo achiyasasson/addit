@@ -9,9 +9,12 @@ interface SidebarProps {
   activeListId: string;
   activeTab: MainTab;
   onlineClients: number;
+  signedInUser: User | null;
   users: User[];
   currentUser: string;
   onChangeUser: (name: string) => void;
+  onOpenAuth: () => void;
+  onSignOut: () => Promise<void>;
   theme: ThemeMode;
   onToggleTheme: () => void;
   lang: Lang;
@@ -31,9 +34,12 @@ export function Sidebar({
   activeListId,
   activeTab,
   onlineClients,
+  signedInUser,
   users,
   currentUser,
   onChangeUser,
+  onOpenAuth,
+  onSignOut,
   theme,
   onToggleTheme,
   lang,
@@ -281,24 +287,39 @@ export function Sidebar({
         </div>
 
         <div className="sb-footer">
-          <div className="sb-user-row">
-            <label htmlFor="active-member-select" className="sr-only">
-              {isHe ? 'משתמש פעיל' : 'Active member'}
-            </label>
-            <select
-              id="active-member-select"
-              className="select"
-              style={{ minHeight: 'var(--tap-min)', fontSize: 'var(--text-second)' }}
-              value={currentUser}
-              onChange={(e) => onChangeUser(e.target.value)}
+          {signedInUser ? (
+            <div className="sb-account-card">
+              <span className="avatar" style={{ background: signedInUser.color }}>
+                {signedInUser.initials}
+              </span>
+              <div className="truncate" style={{ flex: 1, minWidth: 0 }}>
+                <div className="truncate" style={{ fontWeight: 700, fontSize: 'var(--text-second)' }}>
+                  {signedInUser.name}
+                </div>
+                <div className="truncate num-ltr" style={{ fontSize: 'var(--text-note)', color: 'var(--color-text-2)' }}>
+                  {signedInUser.email}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ minHeight: 34, padding: '0 10px', fontSize: 'var(--text-note)' }}
+                onClick={() => { void onSignOut(); onClose(); }}
+              >
+                {isHe ? 'התנתק' : 'Sign out'}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ width: '100%' }}
+              onClick={() => { onOpenAuth(); onClose(); }}
             >
-              {users.map((u) => (
-                <option key={u.id} value={u.name}>
-                  {isHe ? `מחובר כ: ${u.name}` : `Signed in: ${u.name}`}
-                </option>
-              ))}
-            </select>
-          </div>
+              <Icon name="users" size={18} />
+              <span>{isHe ? 'התחבר עם חשבון מייל' : 'Sign in with Email'}</span>
+            </button>
+          )}
           <div className="sb-footer-controls">
             <button
               type="button"

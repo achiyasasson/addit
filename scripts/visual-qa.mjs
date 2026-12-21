@@ -116,12 +116,27 @@ async function run() {
       return stats;
     }
 
-    // 1. Mobile Light - Shopping List (Rows) -> Compare to screen_1.jpg & play_5.png
+    // 0. Capture Email Login Screen on Mobile & Desktop!
     await setViewport(375, 812, true);
     await cdp.send('Page.navigate', { url: baseUrl });
-    await sleep(1100);
+    await sleep(900);
     await cdp.eval(`document.documentElement.dataset.theme = 'light';`);
     await sleep(250);
+    await auditLayout('00-mobile-auth-screen');
+    await cdp.screenshot('00-mobile-auth-screen.png');
+
+    await setViewport(1280, 800, false);
+    await sleep(300);
+    await auditLayout('00b-desktop-auth-screen');
+    await cdp.screenshot('00b-desktop-auth-screen.png');
+
+    // Click "Continue in Demo Mode" to test the rest of the screens
+    await cdp.eval(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('המשך ללא התחברות'))?.click()`);
+    await sleep(800);
+
+    // 1. Mobile Light - Shopping List (Rows) -> Compare to screen_1.jpg & play_5.png
+    await setViewport(375, 812, true);
+    await sleep(400);
     await auditLayout('01-mobile-shopping-light');
     await cdp.screenshot('01-mobile-shopping-light.png');
 

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, setCurrentActorName, subscribeEvents } from './api';
 import type { CatalogItem, Category, Lang, ListItem, ListType, MainTab, RecipeSummary, ShoppingList, ThemeMode, UnitOption, User } from './types';
 import { Sidebar } from './components/Sidebar';
+import { AuthScreen } from './components/AuthScreen';
 import { ListsHomeView } from './components/ListsHomeView';
 import { ListView } from './components/ListView';
 import { ItemInspector } from './components/ItemInspector';
@@ -37,7 +38,17 @@ export function App() {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
 
-  // User Preferences
+  // User Preferences & Auth
+  const [authChecked, setAuthChecked] = useState(false);
+  const [signedInUser, setSignedInUser] = useState<User | null>(null);
+  const [demoMode, setDemoMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('addit.demoMode') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [showAuthScreen, setShowAuthScreen] = useState(false);
   const [currentUser, setCurrentUser] = useState('אחיה');
   const [theme, setTheme] = useState<ThemeMode>(() =>
     document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
@@ -91,28 +102,44 @@ export function App() {
     }
   }, [activeListId]);
 
-  // Initial load + URL query support (?join=CODE or /connect)
+  // Initial auth check + URL query support (?join=CODE or /connect)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const joinCode = params.get('join');
     if (window.location.pathname === '/connect') {
       setActiveTab('agents');
     }
-    if (joinCode) {
-      const guestName = window.prompt('הזינו את שמכם להצטרפות לרשימה המשותפת:', 'אורח') || 'אורח';
-      api
-        .joinList(joinCode, guestName)
-        .then((r) => {
-          setCurrentUser(r.user.name);
-          setCurrentActorName(r.user.name);
-          notify(`הצטרפת לרשימה "${r.list.name}"!`);
-          window.history.replaceState({}, '', '/');
-          return loadBootstrap(r.list.id);
-        })
-        .catch(() => loadBootstrap());
-    } else {
-      void loadBootstrap();
-    }
+
+    api
+      .me()
+      .then(async ({ user }) => {
+        if (user) {
+          setSignedInUser(user);
+          setCurrentUser(user.name);
+          setCurrentActorName(user.name);
+        }
+        setAuthChecked(true);
+        if (joinCode) {
+          const guestName = user?.name || window.prompt('הזינו את שמכם להצטרפות לרשימה המשותפת:', 'אורח') || 'אורח';
+          try {
+            const r = await api.joinList(joinCode, guestName, user?.email);
+            setCurrentUser(r.user.name);
+            setCurrentActorName(r.user.name);
+            setDemoMode(true);
+            notify(`הצטרפת לרשימה "${r.list.name}"!`);
+            window.history.replaceState({}, '', '/');
+            await loadBootstrap(r.list.id);
+            return;
+          } catch {}
+        }
+        if (user || demoMode) {
+          await loadBootstrap();
+        }
+      })
+      .catch(() => {
+        setAuthChecked(true);
+        if (demoMode) void loadBootstrap();
+      });
   }, []);
 
   // Reload active list whenever activeListId changes
@@ -267,6 +294,31 @@ export function App() {
 
   const showInspector = activeTab === 'lists' && Boolean(selectedItem);
 
+  if (authChecked && ((!signedInUser && !demoMode) || showAuthScreen)) {
+    return (
+      <AuthScreen
+        lang={lang}
+        onToggleLang={toggleLang}
+        onAuthenticated={async (user) => {
+          setSignedInUser(user);
+          setCurrentUser(user.name);
+          setCurrentActorName(user.name);
+          setShowAuthScreen(false);
+          setDemoMode(false);
+          try { localStorage.removeItem('addit.demoMode'); } catch {}
+          notify(isHe ? `שלום ${user.name}! התחברת בהצלחה` : `Welcome, ${user.name}!`);
+          await loadBootstrap();
+        }}
+        onContinueDemo={async () => {
+          setDemoMode(true);
+          setShowAuthScreen(false);
+          try { localStorage.setItem('addit.demoMode', '1'); } catch {}
+          await loadBootstrap();
+        }}
+      />
+    );
+  }
+
   return (
     <div className={`app-shell ${showInspector ? 'has-inspector' : ''}`}>
       <Sidebar
@@ -276,9 +328,19 @@ export function App() {
         activeListId={activeListId}
         activeTab={activeTab}
         onlineClients={onlineClients}
+        signedInUser={signedInUser}
         users={users}
         currentUser={currentUser}
         onChangeUser={handleChangeUser}
+        onOpenAuth={() => setShowAuthScreen(true)}
+        onSignOut={async () => {
+          await api.logout();
+          setSignedInUser(null);
+          setDemoMode(false);
+          try { localStorage.removeItem('addit.demoMode'); } catch {}
+          setShowAuthScreen(true);
+          notify(isHe ? 'התנתקת מהחשבון' : 'Signed out');
+        }}
         theme={theme}
         onToggleTheme={toggleTheme}
         lang={lang}

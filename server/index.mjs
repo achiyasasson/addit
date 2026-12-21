@@ -18,6 +18,7 @@ import { createMcpHandler, MCP_TOOLS } from './mcp-handler.mjs';
 import { handleBuiltinAgentChat } from './builtin-agent.mjs';
 import { buildOpenApiSpec } from './openapi.mjs';
 import { createOAuthHandler, getPublicOrigin } from './oauth.mjs';
+import { createAuthService } from './auth.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
@@ -42,6 +43,7 @@ const MIME_TYPES = {
 export function createAddItServer({ dbPath } = {}) {
   const db = openDatabase(dbPath);
   const repo = createRepo(db);
+  const auth = createAuthService(db, repo);
   const sseClients = new Set();
 
   function broadcast(event) {
@@ -84,6 +86,7 @@ export function createAddItServer({ dbPath } = {}) {
   });
 
   const oauth = createOAuthHandler(db, repo, {
+    auth,
     onApproved: ({ name }) =>
       broadcast({ type: 'agent.oauth.approved', actor: name, actorType: 'agent', message: `העוזר ${name} חובר ל-AddIt בהצלחה!` }),
   });
@@ -117,12 +120,16 @@ export function createAddItServer({ dbPath } = {}) {
     res.writeHead(status, {
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, X-Actor-Name',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, X-Actor-Name, X-Session-Token',
       'Access-Control-Expose-Headers': 'Mcp-Session-Id, WWW-Authenticate',
       'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
       ...extraHeaders,
     });
     res.end(JSON.stringify(data));
+  }
+
+  function makeSessionCookie(token, isHttps) {
+    return `addit_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 86400}${isHttps ? '; Secure' : ''}`;
   }
 
   function authenticateAgent(req, origin) {
@@ -150,7 +157,7 @@ export function createAddItServer({ dbPath } = {}) {
     if (method === 'OPTIONS') {
       res.writeHead(204, {
         'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, X-Actor-Name',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, X-Actor-Name, X-Session-Token',
         'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
       });
       return res.end();
@@ -173,16 +180,19 @@ export function createAddItServer({ dbPath } = {}) {
       }
 
       if (pathname === '/oauth/authorize') {
+        const signedInUser = auth.extractRequestUser(req);
         if (method === 'GET') {
-          const out = oauth.handleAuthorizeGet(url, origin);
+          const out = oauth.handleAuthorizeGet(url, origin, signedInUser);
           res.writeHead(out.status, { 'Content-Type': out.contentType });
           return res.end(out.body);
         }
         if (method === 'POST') {
           const raw = await readRawBody(req);
-          const out = oauth.handleAuthorizePost(raw, req.headers['content-type'] || '', origin);
+          const out = oauth.handleAuthorizePost(raw, req.headers['content-type'] || '', origin, signedInUser);
           if (out.status === 302) {
-            res.writeHead(302, { Location: out.location });
+            const headers = { Location: out.location };
+            if (out.sessionCookieToken) headers['Set-Cookie'] = makeSessionCookie(out.sessionCookieToken, origin.startsWith('https://'));
+            res.writeHead(302, headers);
             return res.end();
           }
           res.writeHead(out.status, { 'Content-Type': out.contentType });
@@ -304,13 +314,63 @@ export function createAddItServer({ dbPath } = {}) {
 
       // ---------- REST API (/api/v1/*) ----------
       if (pathname.startsWith('/api/v1/')) {
-        const actorName = decodeURIComponent(req.headers['x-actor-name'] || '') || 'אחיה';
-        const authHeader = req.headers.authorization;
+        // Email Authentication Endpoints
+        if (method === 'POST' && pathname === '/api/v1/auth/register') {
+          try {
+            const body = await readBody(req);
+            const resAuth = auth.register(body);
+            return sendJson(res, 201, resAuth, {
+              'Set-Cookie': makeSessionCookie(resAuth.session_token, origin.startsWith('https://')),
+            });
+          } catch (err) {
+            return sendJson(res, 400, { error: err.message });
+          }
+        }
+
+        if (method === 'POST' && pathname === '/api/v1/auth/login') {
+          try {
+            const body = await readBody(req);
+            const resAuth = auth.login(body);
+            return sendJson(res, 200, resAuth, {
+              'Set-Cookie': makeSessionCookie(resAuth.session_token, origin.startsWith('https://')),
+            });
+          } catch (err) {
+            return sendJson(res, 401, { error: err.message });
+          }
+        }
+
+        if (method === 'GET' && pathname === '/api/v1/auth/me') {
+          const user = auth.extractRequestUser(req);
+          return sendJson(res, 200, { user });
+        }
+
+        if (method === 'POST' && pathname === '/api/v1/auth/logout') {
+          const tok = req.headers['x-session-token'] || req.headers.authorization || '';
+          auth.logout(tok);
+          return sendJson(res, 200, { ok: true }, { 'Set-Cookie': 'addit_session=; Path=/; Max-Age=0' });
+        }
+
+        if (method === 'PATCH' && pathname === '/api/v1/auth/profile') {
+          const user = auth.extractRequestUser(req);
+          if (!user) return sendJson(res, 401, { error: 'יש להתחבר כדי לעדכן פרופיל' });
+          try {
+            const body = await readBody(req);
+            const updated = auth.updateProfile(user.id, body);
+            return sendJson(res, 200, { user: updated });
+          } catch (err) {
+            return sendJson(res, 400, { error: err.message });
+          }
+        }
+
+        const sessionUser = auth.extractRequestUser(req);
+        const actorName = sessionUser?.name || decodeURIComponent(req.headers['x-actor-name'] || '') || 'אחיה';
+        const authHeader = req.headers.authorization || '';
         let apiToken = null;
-        if (authHeader) {
+        if (authHeader && !authHeader.includes('addit_sess_')) {
           apiToken = repo.verifyAgentToken(authHeader);
           if (!apiToken) return sendJson(res, 401, { error: 'Invalid or revoked API key' });
         }
+        const scopedUserId = sessionUser?.id || apiToken?.user_id || null;
         const actor = apiToken
           ? { name: apiToken.name, type: 'agent', agentName: apiToken.name }
           : { name: actorName, type: 'user', agentName: null };
@@ -318,7 +378,8 @@ export function createAddItServer({ dbPath } = {}) {
         // Bootstrap state (single call for fast initial render)
         if (method === 'GET' && pathname === '/api/v1/bootstrap') {
           return sendJson(res, 200, {
-            lists: repo.getLists(),
+            current_user: sessionUser,
+            lists: repo.getLists(scopedUserId),
             categories: repo.getCategories(),
             units: UNITS,
             chains: CHAINS,
@@ -380,12 +441,12 @@ export function createAddItServer({ dbPath } = {}) {
 
         // Lists
         if (method === 'GET' && pathname === '/api/v1/lists') {
-          return sendJson(res, 200, { lists: repo.getLists() });
+          return sendJson(res, 200, { lists: repo.getLists(scopedUserId) });
         }
         if (method === 'POST' && pathname === '/api/v1/lists') {
           const body = await readBody(req);
           if (!body.name) return sendJson(res, 400, { error: 'שם הרשימה נדרש' });
-          const list = repo.createList(body);
+          const list = repo.createList({ ...body, ownerUserId: scopedUserId || 'usr_owner' });
           broadcast({ type: 'list.created', listId: list.id, actor: actor.name, message: `${actor.name} יצר רשימה: ${list.name}` });
           void dispatchWebhooks('list.created', { list, actor: actor.name });
           return sendJson(res, 201, { list });
@@ -394,7 +455,11 @@ export function createAddItServer({ dbPath } = {}) {
         // Join shared list by code
         if (method === 'POST' && pathname === '/api/v1/lists/join') {
           const body = await readBody(req);
-          const joined = repo.joinListByShareCode(body.share_code, { name: body.name, email: body.email });
+          const joined = repo.joinListByShareCode(body.share_code, {
+            name: body.name || sessionUser?.name,
+            email: body.email || sessionUser?.email,
+            userId: sessionUser?.id || null,
+          });
           if (!joined) return sendJson(res, 404, { error: 'קוד שיתוף לא נמצא' });
           broadcast({ type: 'member.joined', listId: joined.list.id, actor: joined.user.name, message: `${joined.user.name} הצטרף לרשימה ${joined.list.name}` });
           return sendJson(res, 200, joined);
@@ -562,12 +627,12 @@ export function createAddItServer({ dbPath } = {}) {
 
         // Receipts
         if (method === 'GET' && pathname === '/api/v1/receipts') {
-          return sendJson(res, 200, { receipts: repo.getReceipts() });
+          return sendJson(res, 200, { receipts: repo.getReceipts(scopedUserId) });
         }
         if (method === 'POST' && pathname === '/api/v1/receipts') {
           const body = await readBody(req);
           if (!body.store_name) return sendJson(res, 400, { error: 'שם החנות נדרש' });
-          const receipt = repo.createReceipt(body);
+          const receipt = repo.createReceipt({ ...body, user_id: scopedUserId || 'usr_owner' });
           broadcast({ type: 'receipt.saved', actor: actor.name, message: `נשמרה קבלה מ-${receipt.store_name}` });
           void dispatchWebhooks('receipt.saved', { receipt, actor: actor.name });
           return sendJson(res, 201, { receipt });
@@ -590,7 +655,7 @@ export function createAddItServer({ dbPath } = {}) {
             mcp_require_token: repo.getSetting('mcp_require_token', 'false') === 'true',
             oauth_pin_enabled: Boolean(repo.getSetting('oauth_pin', '')),
             tools: MCP_TOOLS.map(({ name, scope, description }) => ({ name, scope, description })),
-            tokens: repo.listAgentTokens(),
+            tokens: repo.listAgentTokens(scopedUserId),
             pending_pairings: repo.listPendingPairingCodes(),
             webhooks: repo.listWebhooks(),
             audit_log: repo.getAgentAuditLog(40),
@@ -614,7 +679,7 @@ export function createAddItServer({ dbPath } = {}) {
         if (method === 'POST' && pathname === '/api/v1/agents/tokens') {
           const body = await readBody(req);
           if (!body.name) return sendJson(res, 400, { error: 'שם הסוכן נדרש' });
-          const created = repo.createAgentToken(body);
+          const created = repo.createAgentToken({ ...body, user_id: scopedUserId || 'usr_owner' });
           broadcast({ type: 'agent.token.created', actor: actor.name });
           return sendJson(res, 201, { token_record: created });
         }

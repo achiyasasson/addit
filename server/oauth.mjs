@@ -40,6 +40,15 @@ export function initOAuthTables(db) {
       created_at TEXT NOT NULL
     );
   `);
+
+  const codeCols = db.prepare('PRAGMA table_info(oauth_codes)').all().map((c) => c.name);
+  if (!codeCols.includes('user_id')) {
+    db.exec("ALTER TABLE oauth_codes ADD COLUMN user_id TEXT DEFAULT 'usr_owner'");
+  }
+  const rtCols = db.prepare('PRAGMA table_info(oauth_refresh_tokens)').all().map((c) => c.name);
+  if (!rtCols.includes('user_id')) {
+    db.exec("ALTER TABLE oauth_refresh_tokens ADD COLUMN user_id TEXT DEFAULT 'usr_owner'");
+  }
 }
 
 export function getPublicOrigin(req) {
@@ -89,7 +98,7 @@ function parseFormOrJson(raw, contentType = '') {
   }
 }
 
-export function createOAuthHandler(db, repo, { onApproved = () => {} } = {}) {
+export function createOAuthHandler(db, repo, { auth = null, onApproved = () => {} } = {}) {
   initOAuthTables(db);
 
   function getProtectedResourceMetadata(origin) {
@@ -160,14 +169,14 @@ export function createOAuthHandler(db, repo, { onApproved = () => {} } = {}) {
     return 'AI Assistant';
   }
 
-  function renderConsentHtml({ clientId, clientName, redirectUri, state, scope, resource, codeChallenge, codeChallengeMethod, origin, errorMsg = '' }) {
+  function renderConsentHtml({ clientId, clientName, redirectUri, state, scope, resource, codeChallenge, codeChallengeMethod, origin, signedInUser = null, errorMsg = '' }) {
     const pinRequired = Boolean(repo.getSetting('oauth_pin', ''));
     return `<!doctype html>
 <html lang="he" dir="rtl">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>אישור חיבור ל-AddIt</title>
+  <title>התחברות ואישור גישה | AddIt</title>
   <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap" rel="stylesheet" />
   <style>
     * { box-sizing: border-box; }
@@ -185,7 +194,7 @@ export function createOAuthHandler(db, repo, { onApproved = () => {} } = {}) {
     .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
     .head h1 { margin: 0; font-size: 22px; font-weight: 700; }
     .head p { margin: 6px 0 0; font-size: 14px; color: #BDD0E4; }
-    .body { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+    .body { padding: 24px; display: flex; flex-direction: column; gap: 14px; }
     .client-pill {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       padding: 12px 16px; border-radius: 14px; background: #F0F1EC;
@@ -195,10 +204,11 @@ export function createOAuthHandler(db, repo, { onApproved = () => {} } = {}) {
       background: #E0F2EA; color: #1E7A56; font-size: 12px; font-weight: 700;
       padding: 4px 10px; border-radius: 999px;
     }
-    .perms { margin: 0; padding: 0 18px 0 0; font-size: 14px; color: #545E64; line-height: 1.7; }
+    .perms { margin: 0; padding: 0 18px 0 0; font-size: 14px; color: #545E64; line-height: 1.65; }
+    .field-lbl { display: block; font-size: 13px; font-weight: 500; color: #545E64; margin-bottom: 4px; }
     .input {
-      width: 100%; height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid #CCD1CA;
-      font-size: 16px; font-family: inherit;
+      width: 100%; height: 46px; padding: 0 14px; border-radius: 12px; border: 1px solid #CCD1CA;
+      font-size: 15px; font-family: inherit;
     }
     .err {
       background: #FCE8E6; color: #C03428; padding: 10px 14px; border-radius: 10px; font-size: 14px; font-weight: 500;
@@ -242,6 +252,26 @@ export function createOAuthHandler(db, repo, { onApproved = () => {} } = {}) {
         <span class="badge">MCP OAuth 2.1</span>
       </div>
 
+      ${
+        signedInUser
+          ? `<div class="client-pill" style="background:#E4ECF5;">
+               <div>
+                 <div style="font-size:12px;color:#0E2A47;">מחובר לחשבון AddIt:</div>
+                 <div style="font-weight:700;color:#0E2A47;">${escapeHtml(signedInUser.name)} (${escapeHtml(signedInUser.email)})</div>
+               </div>
+             </div>`
+          : `<div style="display:flex;flex-direction:column;gap:10px;">
+               <div>
+                 <label class="field-lbl">מייל של חשבון AddIt (השאר ריק לחשבון ברירת המחדל)</label>
+                 <input class="input" type="email" name="email" dir="ltr" placeholder="name@example.com" />
+               </div>
+               <div>
+                 <label class="field-lbl">סיסמה</label>
+                 <input class="input" type="password" name="password" dir="ltr" placeholder="••••••" />
+               </div>
+             </div>`
+      }
+
       <ul class="perms">
         <li>קריאת רשימות הקניות והמשימות המשותפות שלך</li>
         <li>הוספת מוצרים, כמויות ומתכונים שלמים לפי מחלקות</li>
@@ -253,8 +283,8 @@ export function createOAuthHandler(db, repo, { onApproved = () => {} } = {}) {
       ${
         pinRequired
           ? `<div>
-               <label style="display:block;font-size:14px;font-weight:500;margin-bottom:6px;">קוד אבטחה (PIN)</label>
-               <input class="input" type="password" name="pin" placeholder="הזן קוד PIN" required autofocus />
+               <label class="field-lbl">קוד אבטחה (PIN)</label>
+               <input class="input" type="password" name="pin" placeholder="הזן קוד PIN" required />
              </div>`
           : ''
       }
@@ -273,7 +303,7 @@ export function createOAuthHandler(db, repo, { onApproved = () => {} } = {}) {
 </html>`;
   }
 
-  function handleAuthorizeGet(url, origin) {
+  function handleAuthorizeGet(url, origin, signedInUser = null) {
     const clientId = url.searchParams.get('client_id') || 'unknown_client';
     const redirectUri = url.searchParams.get('redirect_uri') || '';
     const state = url.searchParams.get('state') || '';
@@ -300,11 +330,12 @@ export function createOAuthHandler(db, repo, { onApproved = () => {} } = {}) {
         codeChallenge,
         codeChallengeMethod,
         origin,
+        signedInUser,
       }),
     };
   }
 
-  function handleAuthorizePost(rawBody, contentType, origin) {
+  function handleAuthorizePost(rawBody, contentType, origin, signedInUser = null) {
     const data = parseFormOrJson(rawBody, contentType);
     const {
       client_id = 'unknown_client',
@@ -317,6 +348,8 @@ export function createOAuthHandler(db, repo, { onApproved = () => {} } = {}) {
       code_challenge_method = '',
       decision = 'approve',
       pin = '',
+      email = '',
+      password = '',
     } = data;
 
     if (!redirect_uri) {
@@ -329,6 +362,34 @@ export function createOAuthHandler(db, repo, { onApproved = () => {} } = {}) {
       target.searchParams.set('error', 'access_denied');
       if (state) target.searchParams.set('state', state);
       return { status: 302, location: target.toString() };
+    }
+
+    let resolvedUserId = signedInUser?.id || 'usr_owner';
+    let sessionCookieToken = null;
+    if (!signedInUser && email && auth) {
+      try {
+        const logged = auth.login({ email, password });
+        resolvedUserId = logged.user.id;
+        sessionCookieToken = logged.session_token;
+      } catch (err) {
+        return {
+          status: 200,
+          contentType: 'text/html; charset=utf-8',
+          body: renderConsentHtml({
+            clientId: client_id,
+            clientName: client_name,
+            redirectUri: redirect_uri,
+            state,
+            scope,
+            resource,
+            codeChallenge: code_challenge,
+            codeChallengeMethod: code_challenge_method,
+            origin,
+            signedInUser: null,
+            errorMsg: err.message,
+          }),
+        };
+      }
     }
 
     const savedPin = repo.getSetting('oauth_pin', '');
@@ -346,6 +407,7 @@ export function createOAuthHandler(db, repo, { onApproved = () => {} } = {}) {
           codeChallenge: code_challenge,
           codeChallengeMethod: code_challenge_method,
           origin,
+          signedInUser,
           errorMsg: 'קוד האבטחה שגוי — נסה שוב.',
         }),
       };
@@ -354,13 +416,13 @@ export function createOAuthHandler(db, repo, { onApproved = () => {} } = {}) {
     const code = `addit_code_${crypto.randomBytes(20).toString('hex')}`;
     const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString();
     db.prepare(`
-      INSERT INTO oauth_codes (code, client_id, client_name, redirect_uri, scope, resource, code_challenge, code_challenge_method, used, expires_at, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
-    `).run(code, client_id, client_name, redirect_uri, scope, resource, code_challenge || null, code_challenge_method || null, expiresAt, new Date().toISOString());
+      INSERT INTO oauth_codes (code, client_id, client_name, redirect_uri, scope, resource, code_challenge, code_challenge_method, user_id, used, expires_at, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+    `).run(code, client_id, client_name, redirect_uri, scope, resource, code_challenge || null, code_challenge_method || null, resolvedUserId, expiresAt, new Date().toISOString());
 
     target.searchParams.set('code', code);
     if (state) target.searchParams.set('state', state);
-    return { status: 302, location: target.toString() };
+    return { status: 302, location: target.toString(), sessionCookieToken };
   }
 
   function handleTokenPost(rawBody, contentType, authHeader = '') {
@@ -413,14 +475,15 @@ export function createOAuthHandler(db, repo, { onApproved = () => {} } = {}) {
       const created = repo.createAgentToken({
         name: row.client_name,
         client_type: clientType,
+        user_id: row.user_id || 'usr_owner',
         scopes: scopes.includes('write') || scopes.includes('read') ? scopes : ['read', 'write'],
       });
 
       const refreshPlain = `addit_rt_${crypto.randomBytes(24).toString('hex')}`;
       db.prepare(`
-        INSERT INTO oauth_refresh_tokens (token_hash, agent_token_id, client_id, client_name, scope, revoked, created_at)
-        VALUES (?, ?, ?, ?, ?, 0, ?)
-      `).run(hashToken(refreshPlain), created.id, row.client_id || basicClientId || '', row.client_name, scopes.join(' '), new Date().toISOString());
+        INSERT INTO oauth_refresh_tokens (token_hash, agent_token_id, client_id, client_name, scope, user_id, revoked, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+      `).run(hashToken(refreshPlain), created.id, row.client_id || basicClientId || '', row.client_name, scopes.join(' '), row.user_id || 'usr_owner', new Date().toISOString());
 
       onApproved({ name: row.client_name, client_type: clientType });
 
@@ -449,6 +512,7 @@ export function createOAuthHandler(db, repo, { onApproved = () => {} } = {}) {
       const created = repo.createAgentToken({
         name: row.client_name,
         client_type: 'oauth-mcp',
+        user_id: row.user_id || 'usr_owner',
         scopes: scopes.length ? scopes : ['read', 'write'],
       });
       return {

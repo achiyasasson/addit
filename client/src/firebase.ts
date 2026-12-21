@@ -8,9 +8,15 @@ import {
   signOut,
 } from 'firebase/auth';
 
+const FIRST_PARTY_HOSTS = new Set(['addit-pro.addit-pro.workers.dev']);
+const resolvedAuthDomain =
+  typeof window !== 'undefined' && FIRST_PARTY_HOSTS.has(window.location.hostname)
+    ? window.location.hostname
+    : 'addit-pro-il.firebaseapp.com';
+
 export const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyD9xwER8_M4cREvDHree79o8DbkOe5-oLY',
-  authDomain: 'addit-pro-il.firebaseapp.com',
+  authDomain: resolvedAuthDomain,
   projectId: 'addit-pro-il',
   storageBucket: 'addit-pro-il.firebasestorage.app',
   messagingSenderId: '913030257712',
@@ -33,6 +39,14 @@ export async function consumeGoogleRedirectIdToken(): Promise<string | null> {
 export async function signInWithGoogle(): Promise<string | null> {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
+  const isMobile = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+  const isFirstParty = typeof window !== 'undefined' && FIRST_PARTY_HOSTS.has(window.location.hostname);
+
+  if (isMobile && isFirstParty) {
+    await signInWithRedirect(firebaseAuth, provider);
+    return null;
+  }
+
   try {
     const result = await signInWithPopup(firebaseAuth, provider);
     return await result.user.getIdToken();

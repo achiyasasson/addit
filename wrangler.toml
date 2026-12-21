@@ -17,6 +17,8 @@ run_worker_first = [
   "/mcp",
   "/oauth/*",
   "/.well-known/*",
+  "/__/auth/*",
+  "/__/firebase/*",
   "/openapi.json",
   "/health"
 ]

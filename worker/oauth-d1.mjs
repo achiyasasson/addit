@@ -125,6 +125,17 @@ export function createD1OAuthHandler(db, repo, { verifyGoogleToken = verifyFireb
     errorMsg = '',
   }) {
     const pinRequired = Boolean(await repo.getSetting('oauth_pin', ''));
+    let firstPartyAuthDomain = PUBLIC_FIREBASE_WEB_CONFIG.authDomain;
+    try {
+      const parsedOrigin = new URL(origin);
+      if (parsedOrigin.protocol === 'https:') {
+        firstPartyAuthDomain = parsedOrigin.hostname;
+      }
+    } catch {}
+    const runtimeFirebaseConfig = {
+      ...PUBLIC_FIREBASE_WEB_CONFIG,
+      authDomain: firstPartyAuthDomain,
+    };
     return `<!doctype html>
 <html lang="he" dir="rtl">
 <head>
@@ -197,7 +208,7 @@ export function createD1OAuthHandler(db, repo, { verifyGoogleToken = verifyFireb
       <h1>חיבור עוזר AI לרשימות שלך</h1>
       <p>התחבר לחשבון האישי שלך כדי שהעוזר יפעל אך ורק ברשימות שלך.</p>
     </div>
-    <form class="body" method="POST" action="/oauth/authorize">
+    <form id="oauthConsentForm" class="body" method="POST" action="/oauth/authorize">
       <input type="hidden" name="client_id" value="${escapeHtml(clientId)}" />
       <input type="hidden" name="client_name" value="${escapeHtml(clientName)}" />
       <input type="hidden" name="redirect_uri" value="${escapeHtml(redirectUri)}" />
@@ -207,6 +218,7 @@ export function createD1OAuthHandler(db, repo, { verifyGoogleToken = verifyFireb
       <input type="hidden" name="code_challenge" value="${escapeHtml(codeChallenge)}" />
       <input type="hidden" name="code_challenge_method" value="${escapeHtml(codeChallengeMethod)}" />
       <input type="hidden" name="google_id_token" id="googleIdTokenInput" value="" />
+      <input type="hidden" name="decision" id="decisionHiddenInput" value="approve" />
 
       <div class="client-pill">
         <div>
@@ -224,10 +236,10 @@ export function createD1OAuthHandler(db, repo, { verifyGoogleToken = verifyFireb
                  <div style="font-weight:700;color:#0E2A47;">${escapeHtml(signedInUser.name)} (${escapeHtml(signedInUser.email)})</div>
                </div>
              </div>`
-          : `<div id="googleAuthBox" style="display:flex;flex-direction:column;gap:10px;">
-               <button type="button" id="googleSignInBtn" class="btn-google">
-                 <svg width="20" height="20" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
-                 <span>המשך עם Google</span>
+          : `<div id="googleAuthBox" style="display:flex;flex-direction:column;gap:12px;">
+               <button type="button" id="googleSignInBtn" class="btn-google" style="background:#0E2A47;color:#FFFFFF;border-color:#0E2A47;">
+                 <svg width="20" height="20" viewBox="0 0 24 24" style="background:#fff;border-radius:999px;padding:2px;"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
+                 <span id="googleBtnLabel">המשך עם Google ואשר חיבור</span>
                </button>
                <div id="googleStatusPill" class="client-pill" style="display:none;background:#E0F2EA;color:#1E7A56;font-weight:700;"></div>
                <div id="googleErrBox" class="err" style="display:none;"></div>
@@ -246,6 +258,7 @@ export function createD1OAuthHandler(db, repo, { verifyGoogleToken = verifyFireb
                      <input type="checkbox" name="create_account" value="1" />
                      <span>צור חשבון חדש עם המייל הזה</span>
                    </label>
+                   <button type="submit" name="decision" value="approve" class="btn btn-primary">התחבר ואשר חיבור</button>
                  </div>
                </details>
              </div>`
@@ -269,8 +282,8 @@ export function createD1OAuthHandler(db, repo, { verifyGoogleToken = verifyFireb
       }
 
       <div class="actions">
-        <button type="submit" name="decision" value="approve" class="btn btn-primary">אשר חיבור</button>
-        <button type="submit" name="decision" value="deny" class="btn btn-cancel">ביטול</button>
+        ${signedInUser ? '<button type="submit" name="decision" value="approve" class="btn btn-primary">אשר חיבור</button>' : ''}
+        <button type="submit" name="decision" value="deny" class="btn btn-cancel" onclick="document.getElementById('decisionHiddenInput').value='deny'">ביטול</button>
       </div>
 
       <div class="foot">
@@ -285,39 +298,52 @@ export function createD1OAuthHandler(db, repo, { verifyGoogleToken = verifyFireb
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
     import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
 
-    const app = initializeApp(${JSON.stringify(PUBLIC_FIREBASE_WEB_CONFIG)});
+    const app = initializeApp(${JSON.stringify(runtimeFirebaseConfig)});
     const auth = getAuth(app);
+    const form = document.getElementById('oauthConsentForm');
     const btn = document.getElementById('googleSignInBtn');
+    const btnLabel = document.getElementById('googleBtnLabel');
     const tokenInput = document.getElementById('googleIdTokenInput');
+    const decisionInput = document.getElementById('decisionHiddenInput');
     const statusPill = document.getElementById('googleStatusPill');
     const errBox = document.getElementById('googleErrBox');
+    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 
     async function completeGoogleUser(user) {
-      const idToken = await user.getIdToken();
-      tokenInput.value = idToken;
-      await fetch('/api/v1/auth/google', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id_token: idToken }),
-      });
-      if (btn) btn.style.display = 'none';
+      if (btn) btn.disabled = true;
       if (statusPill) {
         statusPill.style.display = 'flex';
-        statusPill.textContent = 'מחובר עם Google: ' + (user.displayName || user.email) + ' (' + user.email + ') — לחץ "אשר חיבור" למטה';
+        statusPill.textContent = 'מאמת חשבון Google (' + (user.email || '') + ') ומחבר את ${escapeHtml(clientName)}...';
       }
+      const idToken = await user.getIdToken();
+      tokenInput.value = idToken;
+      decisionInput.value = 'approve';
+      form.submit();
     }
 
-    getRedirectResult(auth).then((res) => {
-      if (res && res.user) void completeGoogleUser(res.user);
-    }).catch(() => {});
+    getRedirectResult(auth)
+      .then((res) => {
+        if (res && res.user) void completeGoogleUser(res.user);
+      })
+      .catch((err) => {
+        if (err && err.message) {
+          errBox.textContent = err.message;
+          errBox.style.display = 'block';
+        }
+      });
 
     if (btn) {
       btn.addEventListener('click', async () => {
         btn.disabled = true;
         errBox.style.display = 'none';
+        if (btnLabel) btnLabel.textContent = 'מעביר להתחברות עם Google...';
         const provider = new GoogleAuthProvider();
         provider.setCustomParameters({ prompt: 'select_account' });
         try {
+          if (isMobile) {
+            await signInWithRedirect(auth, provider);
+            return;
+          }
           const res = await signInWithPopup(auth, provider);
           await completeGoogleUser(res.user);
         } catch (err) {
@@ -327,6 +353,7 @@ export function createD1OAuthHandler(db, repo, { verifyGoogleToken = verifyFireb
           }
           errBox.textContent = (err && err.message) || 'ההתחברות עם Google בוטלה';
           errBox.style.display = 'block';
+          if (btnLabel) btnLabel.textContent = 'המשך עם Google ואשר חיבור';
           btn.disabled = false;
         }
       });

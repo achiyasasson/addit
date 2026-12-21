@@ -76,6 +76,31 @@ export async function handleWorkerRequest(request, env, ctx) {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
   }
 
+  // First-party Firebase Auth reverse proxy (/__/auth/* and /__/firebase/*)
+  // Prevents iOS Safari ITP & ASWebAuthenticationSession third-party cookie blocks!
+  if (pathname.startsWith('/__/auth/') || pathname.startsWith('/__/firebase/')) {
+    const firebaseProjectId = env.FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID;
+    const upstreamUrl = `https://${firebaseProjectId}.firebaseapp.com${pathname}${url.search}`;
+    const fwdHeaders = new Headers(request.headers);
+    fwdHeaders.set('host', `${firebaseProjectId}.firebaseapp.com`);
+    fwdHeaders.delete('cf-connecting-ip');
+    fwdHeaders.delete('cf-ray');
+    fwdHeaders.delete('cf-visitor');
+    const upstreamRes = await fetch(upstreamUrl, {
+      method,
+      headers: fwdHeaders,
+      body: method === 'GET' || method === 'HEAD' ? undefined : request.body,
+      redirect: 'manual',
+    });
+    const resHeaders = new Headers(upstreamRes.headers);
+    resHeaders.delete('x-frame-options');
+    return new Response(upstreamRes.body, {
+      status: upstreamRes.status,
+      statusText: upstreamRes.statusText,
+      headers: resHeaders,
+    });
+  }
+
   const repo = createD1Repo(env.DB);
   const verifyGoogleToken = env.VERIFY_GOOGLE_TOKEN || verifyFirebaseIdToken;
   const firebaseProjectId = env.FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID;

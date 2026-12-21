@@ -399,19 +399,64 @@ export const api = {
 };
 
 export function subscribeEvents(onEvent: (evt: { type: string; listId?: string; message?: string; actor?: string; actorType?: string; online?: number }) => void) {
-  if (staticMode) return () => {};
-  try {
-    const es = new EventSource(`${getApiBase()}/api/events`);
-    es.addEventListener('sync', (e) => {
+  if (staticMode || typeof window === 'undefined') return () => {};
+
+  let stopped = false;
+  let pollTimer: number | null = null;
+  let lastVersion: string | null = null;
+  let es: EventSource | null = null;
+
+  const startPolling = () => {
+    if (stopped || pollTimer !== null) return;
+    const poll = async () => {
+      if (stopped || staticMode) return;
+      if (document.visibilityState === 'hidden') return;
       try {
-        onEvent(JSON.parse((e as MessageEvent).data));
+        const sessionTok = getSessionToken();
+        const headers: Record<string, string> = sessionTok ? { 'X-Session-Token': sessionTok } : {};
+        const res = await fetch(`${getApiBase()}/api/v1/sync-version`, { headers });
+        if (!res.ok) return;
+        const ct = res.headers.get('content-type') || '';
+        if (!ct.includes('application/json')) return;
+        const data = (await res.json()) as { version?: string };
+        if (data.version) {
+          if (lastVersion !== null && data.version !== lastVersion) {
+            onEvent({ type: 'sync.updated' });
+          }
+          lastVersion = data.version;
+        }
       } catch {}
-    });
-    es.onerror = () => {
-      if (staticMode) es.close();
     };
-    return () => es.close();
-  } catch {
-    return () => {};
+    void poll();
+    pollTimer = window.setInterval(() => void poll(), 3500);
+  };
+
+  const host = window.location.hostname;
+  const preferSse = host === 'localhost' || host === '127.0.0.1';
+
+  if (preferSse) {
+    try {
+      es = new EventSource(`${getApiBase()}/api/events`);
+      es.addEventListener('sync', (e) => {
+        try {
+          onEvent(JSON.parse((e as MessageEvent).data));
+        } catch {}
+      });
+      es.onerror = () => {
+        es?.close();
+        es = null;
+        startPolling();
+      };
+    } catch {
+      startPolling();
+    }
+  } else {
+    startPolling();
   }
+
+  return () => {
+    stopped = true;
+    if (es) es.close();
+    if (pollTimer !== null) window.clearInterval(pollTimer);
+  };
 }

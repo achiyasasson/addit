@@ -1,0 +1,18 @@
+{
+  "name": "AddIt — רשימות קניות ומשימות משותפות",
+  "short_name": "AddIt",
+  "description": "רשימת קניות משותפת בזמן אמת עם השוואת מחירים וחיבור פתוח לסוכני AI",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F6F7F5",
+  "theme_color": "#0E2A47",
+  "dir": "rtl",
+  "lang": "he",
+  "icons": [
+    {
+      "src": "/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

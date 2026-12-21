@@ -1,0 +1,29 @@
+{
+  "name": "addit-pro",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AddIt — Shared Shopping & Tasks List Web App with Real-Time Sync, Israeli Supermarket Price Comparison, and Open AI Agent Connectivity (MCP + REST + Webhooks)",
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"node server/index.mjs\" \"vite --port 5173\"",
+    "dev:api": "node server/index.mjs",
+    "dev:web": "vite --port 5173",
+    "build": "vite build",
+    "start": "node server/index.mjs",
+    "mcp:stdio": "node server/mcp-stdio.mjs",
+    "check:contrast": "node scripts/check-contrast.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.11"
+  }
+}

@@ -125,6 +125,16 @@ export const api = {
     return res;
   },
 
+  loginWithGoogle: async (id_token: string) => {
+    const res = await req<{ user: User; session_token: string; is_new?: boolean }>('/api/v1/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ id_token }),
+    });
+    setSessionToken(res.session_token);
+    setCurrentActorName(res.user.name);
+    return res;
+  },
+
   me: () =>
     withFallback(
       () => req<{ user: User | null }>('/api/v1/auth/me'),

@@ -218,6 +218,58 @@ export function createD1Repo(db) {
     return { user, session_token: session.token, expires_at: session.expires_at };
   }
 
+  async function loginWithGoogle({ email, name }) {
+    await ensureSeeded();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
+      throw new Error('כתובת המייל מחשבון Google אינה תקינה');
+    }
+    const displayName = String(name || '').trim() || cleanEmail.split('@')[0];
+    const initials = displayName.slice(0, 2);
+    const ts = nowIso();
+
+    let existing = await db.prepare('SELECT * FROM users WHERE email = ?').bind(cleanEmail).first();
+    let userId;
+    let isNew = false;
+
+    if (existing) {
+      userId = existing.id;
+      if (!existing.name || existing.name === cleanEmail.split('@')[0]) {
+        await db.prepare('UPDATE users SET name = ?, initials = ? WHERE id = ?').bind(displayName, initials, userId).run();
+      }
+    } else {
+      isNew = true;
+      userId = createId('usr');
+      const color = AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
+      await db
+        .prepare('INSERT INTO users (id, name, email, initials, color, password_hash, created_at) VALUES (?, ?, ?, ?, ?, NULL, ?)')
+        .bind(userId, displayName, cleanEmail, initials, color, ts)
+        .run();
+    }
+
+    const memCount = await db.prepare('SELECT COUNT(*) as c FROM list_members WHERE user_id = ?').bind(userId).first();
+    if (!memCount || memCount.c === 0) {
+      const weekly = await createList({ name: 'קניות לשבוע', type: 'shopping', color: '#0E2A47', ownerUserId: userId });
+      const starterItems = [
+        { name: 'חלב תנובה 3%', amount: 2, unit: 'ליטר', category_id: 'dairy', price: 7.1 },
+        { name: 'ביצים L (תבנית 12)', amount: 1, unit: 'תבנית', category_id: 'dairy', price: 14.8 },
+        { name: 'עגבניות שרי', amount: 1, unit: 'אריזה', category_id: 'produce', price: 11.9 },
+        { name: 'מלפפונים', amount: 1, unit: 'ק״ג', category_id: 'produce', price: 5.9 },
+        { name: 'לחם אחיד פרוס', amount: 1, unit: 'יח׳', category_id: 'bakery', price: 8.5 },
+      ];
+      for (const it of starterItems) {
+        await addItem(weekly.id, it, { name: displayName, type: 'user' });
+      }
+      const tasks = await createList({ name: 'משימות לבית', type: 'tasks', color: '#1E7A56', ownerUserId: userId });
+      await addItem(tasks.id, { name: 'לחבר את AddIt ל-Muse או Claude', starred: true, due_date: ts.slice(0, 10) }, { name: displayName, type: 'user' });
+      await addItem(tasks.id, { name: 'לשתף את רשימת הקניות עם בני הבית' }, { name: displayName, type: 'user' });
+    }
+
+    const user = sanitizeUser(await db.prepare('SELECT * FROM users WHERE id = ?').bind(userId).first());
+    const session = await issueSession(userId);
+    return { user, session_token: session.token, expires_at: session.expires_at, is_new: isNew };
+  }
+
   async function logout(plainToken) {
     if (!plainToken) return;
     const clean = String(plainToken).replace(/^Bearer\s+/i, '').trim();
@@ -901,6 +953,7 @@ export function createD1Repo(db) {
     getSessionUser,
     register,
     login,
+    loginWithGoogle,
     logout,
     updateProfile,
     getUsers,

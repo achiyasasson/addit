@@ -15,6 +15,7 @@ import { createD1OAuthHandler } from './oauth-d1.mjs';
 import { createD1McpHandler, MCP_TOOLS } from './mcp-d1.mjs';
 import { handleD1BuiltinAgentChat } from './builtin-agent-d1.mjs';
 import { hmacSha256Hex } from './crypto-web.mjs';
+import { verifyFirebaseIdToken, DEFAULT_FIREBASE_PROJECT_ID } from './google-auth.mjs';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -76,7 +77,9 @@ export async function handleWorkerRequest(request, env, ctx) {
   }
 
   const repo = createD1Repo(env.DB);
-  const oauth = createD1OAuthHandler(env.DB, repo);
+  const verifyGoogleToken = env.VERIFY_GOOGLE_TOKEN || verifyFirebaseIdToken;
+  const firebaseProjectId = env.FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID;
+  const oauth = createD1OAuthHandler(env.DB, repo, { verifyGoogleToken, firebaseProjectId });
 
   async function dispatchWebhooks(eventName, payload, userId) {
     try {
@@ -279,6 +282,19 @@ export async function handleWorkerRequest(request, env, ctx) {
           });
         } catch (err) {
           return jsonResponse({ error: err.message }, 401);
+        }
+      }
+
+      if (method === 'POST' && pathname === '/api/v1/auth/google') {
+        try {
+          const body = await readJsonBody(request);
+          const verified = await verifyGoogleToken(body.id_token, firebaseProjectId);
+          const resAuth = await repo.loginWithGoogle(verified);
+          return jsonResponse(resAuth, 200, {
+            'Set-Cookie': makeSessionCookie(resAuth.session_token, origin.startsWith('https://')),
+          });
+        } catch (err) {
+          return jsonResponse({ error: err.message || 'ההתחברות עם Google נכשלה' }, 401);
         }
       }
 

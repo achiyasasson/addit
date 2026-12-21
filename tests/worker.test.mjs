@@ -158,7 +158,7 @@ describe('Cloudflare Worker + D1 Full Multi-User & OAuth 2.1 MCP Suite', () => {
     });
     assert.equal(blankAuth.status, 200);
     const blankHtml = await blankAuth.text();
-    assert.match(blankHtml, /יש להתחבר עם המייל והסיסמה/);
+    assert.match(blankHtml, /יש להתחבר עם Google/);
 
     // 4. User A approves Muse with PKCE S256 using email + password
     const verifier = 'muse_pkce_verifier_secret_value_1234567890';
@@ -266,5 +266,91 @@ describe('Cloudflare Worker + D1 Full Multi-User & OAuth 2.1 MCP Suite', () => {
     });
     const crossResJson = await crossResource.json();
     assert.ok(crossResJson.error);
+  });
+
+  it('supports passwordless Google Sign-In (/api/v1/auth/google) and Google-backed OAuth 2.1 consent for Meta Muse', async () => {
+    env.VERIFY_GOOGLE_TOKEN = async (token) => {
+      if (token === 'valid_google_jwt_yossi') {
+        return { uid: 'goog_yossi', email: 'yossi.google@gmail.com', name: 'יוסי לוי', picture: '' };
+      }
+      throw new Error('אסימון Google אינו תקין');
+    };
+
+    // 1. First Google sign-in creates account + starter lists with NO password
+    const g1 = await req('/api/v1/auth/google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id_token: 'valid_google_jwt_yossi' }),
+    });
+    assert.equal(g1.status, 200);
+    const g1Json = await g1.json();
+    assert.equal(g1Json.user.email, 'yossi.google@gmail.com');
+    assert.equal(g1Json.user.name, 'יוסי לוי');
+    assert.equal(g1Json.is_new, true);
+    assert.ok(g1Json.session_token.startsWith('addit_sess_'));
+
+    // 2. Second Google sign-in logs into the exact same user
+    const g2 = await req('/api/v1/auth/google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id_token: 'valid_google_jwt_yossi' }),
+    });
+    assert.equal(g2.status, 200);
+    const g2Json = await g2.json();
+    assert.equal(g2Json.user.id, g1Json.user.id);
+    assert.equal(g2Json.is_new, false);
+
+    // 3. Invalid token is rejected with 401
+    const bad = await req('/api/v1/auth/google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id_token: 'forged_token' }),
+    });
+    assert.equal(bad.status, 401);
+
+    // 4. Meta Muse OAuth consent works passwordlessly using google_id_token!
+    const verifier = 'google_muse_pkce_verifier_987654321';
+    const challenge = await sha256Base64Url(verifier);
+    const authRes = await req('/oauth/authorize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: 'cli_muse_goog',
+        client_name: 'Muse (Meta AI)',
+        redirect_uri: 'https://muse.meta.ai/cb',
+        state: 'g1',
+        scope: 'read write',
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+        decision: 'approve',
+        google_id_token: 'valid_google_jwt_yossi',
+      }).toString(),
+    });
+    assert.equal(authRes.status, 302);
+    const code = new URL(authRes.headers.get('location')).searchParams.get('code');
+    assert.ok(code.startsWith('addit_code_'));
+
+    const tokRes = await req('/oauth/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: 'https://muse.meta.ai/cb',
+        code_verifier: verifier,
+      }).toString(),
+    });
+    assert.equal(tokRes.status, 200);
+    const { access_token } = await tokRes.json();
+
+    // Verify Muse sees ONLY Yossi's lists
+    const listCall = await req('/mcp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${access_token}` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 77, method: 'tools/call', params: { name: 'list_lists', arguments: {} } }),
+    });
+    const listJson = await listCall.json();
+    assert.equal(listJson.result.isError, false);
+    assert.equal(listJson.result.structuredContent.lists.length, 2);
   });
 });

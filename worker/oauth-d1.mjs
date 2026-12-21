@@ -3,6 +3,14 @@
 // Built for Cloudflare Workers + D1 — Multi-User Isolated (Meta Muse, Claude, ChatGPT, Cursor, VS Code)
 
 import { randomHex, sha256Hex, verifyPkce } from './crypto-web.mjs';
+import { verifyFirebaseIdToken, DEFAULT_FIREBASE_PROJECT_ID } from './google-auth.mjs';
+
+const PUBLIC_FIREBASE_WEB_CONFIG = {
+  apiKey: 'AIzaSyD9xwER8_M4cREvDHree79o8DbkOe5-oLY',
+  authDomain: 'addit-pro-il.firebaseapp.com',
+  projectId: 'addit-pro-il',
+  appId: '1:913030257712:web:5a28d51330393a8391a1f5',
+};
 
 function escapeHtml(s) {
   return String(s || '')
@@ -31,7 +39,7 @@ function parseFormOrJson(raw, contentType = '') {
   }
 }
 
-export function createD1OAuthHandler(db, repo) {
+export function createD1OAuthHandler(db, repo, { verifyGoogleToken = verifyFirebaseIdToken, firebaseProjectId = DEFAULT_FIREBASE_PROJECT_ID } = {}) {
   function getProtectedResourceMetadata(origin) {
     return {
       resource: `${origin}/mcp`,
@@ -167,6 +175,15 @@ export function createD1OAuthHandler(db, repo) {
     .btn-primary { background: #0E2A47; color: #FFFFFF; }
     .btn-primary:hover { background: #173B61; }
     .btn-cancel { background: #F0F1EC; color: #545E64; }
+    .btn-google {
+      width: 100%; height: 50px; border-radius: 999px; border: 1px solid #CCD1CA;
+      background: #FFFFFF; color: #101417; font-family: inherit; font-size: 15px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center; gap: 10px; cursor: pointer;
+    }
+    .btn-google:hover { background: #F6F7F4; }
+    .btn-google:disabled { opacity: 0.6; cursor: wait; }
+    .alt-details { border-top: 1px solid #E5E7E2; padding-top: 10px; }
+    .alt-details summary { cursor: pointer; font-size: 13px; font-weight: 500; color: #545E64; list-style: none; text-align: center; }
     .foot { font-size: 12px; color: #545E64; text-align: center; }
   </style>
 </head>
@@ -189,6 +206,7 @@ export function createD1OAuthHandler(db, repo) {
       <input type="hidden" name="resource" value="${escapeHtml(resource)}" />
       <input type="hidden" name="code_challenge" value="${escapeHtml(codeChallenge)}" />
       <input type="hidden" name="code_challenge_method" value="${escapeHtml(codeChallengeMethod)}" />
+      <input type="hidden" name="google_id_token" id="googleIdTokenInput" value="" />
 
       <div class="client-pill">
         <div>
@@ -206,19 +224,30 @@ export function createD1OAuthHandler(db, repo) {
                  <div style="font-weight:700;color:#0E2A47;">${escapeHtml(signedInUser.name)} (${escapeHtml(signedInUser.email)})</div>
                </div>
              </div>`
-          : `<div style="display:flex;flex-direction:column;gap:10px;">
-               <div>
-                 <label class="field-lbl">כתובת מייל של חשבון AddIt שלך</label>
-                 <input class="input" type="email" name="email" dir="ltr" placeholder="name@gmail.com" required autofocus />
-               </div>
-               <div>
-                 <label class="field-lbl">סיסמה</label>
-                 <input class="input" type="password" name="password" dir="ltr" placeholder="לפחות 6 תווים" minlength="6" required />
-               </div>
-               <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#545E64;cursor:pointer;">
-                 <input type="checkbox" name="create_account" value="1" />
-                 <span>אין לי עדיין חשבון — צור לי חשבון חדש עם המייל הזה</span>
-               </label>
+          : `<div id="googleAuthBox" style="display:flex;flex-direction:column;gap:10px;">
+               <button type="button" id="googleSignInBtn" class="btn-google">
+                 <svg width="20" height="20" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
+                 <span>המשך עם Google</span>
+               </button>
+               <div id="googleStatusPill" class="client-pill" style="display:none;background:#E0F2EA;color:#1E7A56;font-weight:700;"></div>
+               <div id="googleErrBox" class="err" style="display:none;"></div>
+               <details class="alt-details">
+                 <summary>או התחברות עם מייל וסיסמה</summary>
+                 <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px;">
+                   <div>
+                     <label class="field-lbl">כתובת מייל</label>
+                     <input class="input" type="email" name="email" dir="ltr" placeholder="name@gmail.com" />
+                   </div>
+                   <div>
+                     <label class="field-lbl">סיסמה</label>
+                     <input class="input" type="password" name="password" dir="ltr" placeholder="לפחות 6 תווים" minlength="6" />
+                   </div>
+                   <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#545E64;cursor:pointer;">
+                     <input type="checkbox" name="create_account" value="1" />
+                     <span>צור חשבון חדש עם המייל הזה</span>
+                   </label>
+                 </div>
+               </details>
              </div>`
       }
 
@@ -249,6 +278,61 @@ export function createD1OAuthHandler(db, repo) {
       </div>
     </form>
   </div>
+  ${
+    signedInUser
+      ? ''
+      : `<script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
+
+    const app = initializeApp(${JSON.stringify(PUBLIC_FIREBASE_WEB_CONFIG)});
+    const auth = getAuth(app);
+    const btn = document.getElementById('googleSignInBtn');
+    const tokenInput = document.getElementById('googleIdTokenInput');
+    const statusPill = document.getElementById('googleStatusPill');
+    const errBox = document.getElementById('googleErrBox');
+
+    async function completeGoogleUser(user) {
+      const idToken = await user.getIdToken();
+      tokenInput.value = idToken;
+      await fetch('/api/v1/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id_token: idToken }),
+      });
+      if (btn) btn.style.display = 'none';
+      if (statusPill) {
+        statusPill.style.display = 'flex';
+        statusPill.textContent = 'מחובר עם Google: ' + (user.displayName || user.email) + ' (' + user.email + ') — לחץ "אשר חיבור" למטה';
+      }
+    }
+
+    getRedirectResult(auth).then((res) => {
+      if (res && res.user) void completeGoogleUser(res.user);
+    }).catch(() => {});
+
+    if (btn) {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        errBox.style.display = 'none';
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        try {
+          const res = await signInWithPopup(auth, provider);
+          await completeGoogleUser(res.user);
+        } catch (err) {
+          if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment')) {
+            await signInWithRedirect(auth, provider);
+            return;
+          }
+          errBox.textContent = (err && err.message) || 'ההתחברות עם Google בוטלה';
+          errBox.style.display = 'block';
+          btn.disabled = false;
+        }
+      });
+    }
+  </script>`
+  }
 </body>
 </html>`;
   }
@@ -301,6 +385,7 @@ export function createD1OAuthHandler(db, repo) {
       email = '',
       password = '',
       create_account = '',
+      google_id_token = '',
     } = data;
 
     if (!redirect_uri) {
@@ -315,9 +400,35 @@ export function createD1OAuthHandler(db, repo) {
       return { status: 302, location: target.toString() };
     }
 
-    // Strict multi-user OAuth: NEVER fall back to a shared/demo user!
+    // Strict multi-user OAuth: must have active session, verified Google ID token, OR valid email+password!
     let resolvedUserId = signedInUser?.id || null;
     let sessionCookieToken = null;
+    if (!resolvedUserId && google_id_token) {
+      try {
+        const verified = await verifyGoogleToken(google_id_token, firebaseProjectId);
+        const result = await repo.loginWithGoogle(verified);
+        resolvedUserId = result.user.id;
+        sessionCookieToken = result.session_token;
+      } catch (err) {
+        return {
+          status: 200,
+          contentType: 'text/html; charset=utf-8',
+          body: await renderConsentHtml({
+            clientId: client_id,
+            clientName: client_name,
+            redirectUri: redirect_uri,
+            state,
+            scope,
+            resource,
+            codeChallenge: code_challenge,
+            codeChallengeMethod: code_challenge_method,
+            origin,
+            signedInUser: null,
+            errorMsg: err.message,
+          }),
+        };
+      }
+    }
     if (!resolvedUserId) {
       if (!email || !password) {
         return {
@@ -334,7 +445,7 @@ export function createD1OAuthHandler(db, repo) {
             codeChallengeMethod: code_challenge_method,
             origin,
             signedInUser: null,
-            errorMsg: 'יש להתחבר עם המייל והסיסמה שלך כדי לחבר את העוזר לחשבון האישי שלך.',
+            errorMsg: 'יש להתחבר עם Google (או מייל וסיסמה) כדי לחבר את העוזר לחשבון האישי שלך.',
           }),
         };
       }

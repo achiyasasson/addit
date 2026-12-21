@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, setCurrentActorName, subscribeEvents } from './api';
+import { signOutGoogle } from './firebase';
 import type { CatalogItem, Category, Lang, ListItem, ListType, MainTab, RecipeSummary, ShoppingList, ThemeMode, UnitOption, User } from './types';
 import { Sidebar } from './components/Sidebar';
 import { AuthScreen } from './components/AuthScreen';
@@ -335,6 +336,7 @@ export function App() {
         onOpenAuth={() => setShowAuthScreen(true)}
         onSignOut={async () => {
           await api.logout();
+          await signOutGoogle();
           setSignedInUser(null);
           setDemoMode(false);
           try { localStorage.removeItem('addit.demoMode'); } catch {}

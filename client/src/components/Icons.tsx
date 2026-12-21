@@ -458,6 +458,74 @@ export function Icon({ name, size = 20, className = '' }: IconProps) {
           <circle cx="11" cy="15" r="1" fill="currentColor" stroke="none" />
         </svg>
       );
+    case 'arrow-right':
+      return (
+        <svg {...common}>
+          <path d="M5 12h14" />
+          <path d="M13 6l6 6-6 6" />
+        </svg>
+      );
+    case 'arrow-left':
+      return (
+        <svg {...common}>
+          <path d="M19 12H5" />
+          <path d="M11 6l-6 6 6 6" />
+        </svg>
+      );
+    case 'double-check':
+      return (
+        <svg {...common}>
+          <path d="M3 13l4.2 4.2L15.5 8" />
+          <path d="M11.5 17.2L20.5 8" />
+        </svg>
+      );
+    case 'list-bullets':
+      return (
+        <svg {...common}>
+          <circle cx="5" cy="7" r="1" fill="currentColor" stroke="none" />
+          <circle cx="5" cy="12" r="1" fill="currentColor" stroke="none" />
+          <circle cx="5" cy="17" r="1" fill="currentColor" stroke="none" />
+          <path d="M9 7h11M9 12h11M9 17h11" />
+        </svg>
+      );
+    case 'grid-4':
+      return (
+        <svg {...common}>
+          <rect x="4" y="4" width="6.5" height="6.5" rx="1.6" />
+          <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" />
+          <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" />
+          <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6" />
+        </svg>
+      );
+    case 'settings-sun':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="3" />
+          <path d="M12 3.5v2.5M12 18v2.5M3.5 12H6M18 12h2.5M6 6l1.8 1.8M16.2 16.2L18 18M18 6l-1.8 1.8M7.8 16.2L6 18" />
+        </svg>
+      );
+    case 'help-circle':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M9.6 9.5a2.5 2.5 0 0 1 4.8.8c0 1.7-2.4 2.2-2.4 3.7" />
+          <circle cx="12" cy="17" r="0.9" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case 'sparkle-4':
+      return (
+        <svg {...common}>
+          <path d="M12 4.5l1.9 5.6L19.5 12l-5.6 1.9L12 19.5l-1.9-5.6L4.5 12l5.6-1.9L12 4.5z" />
+        </svg>
+      );
+    case 'sort-arrows':
+      return (
+        <svg {...common}>
+          <path d="M4.5 13l2.2-2.5L9 13" />
+          <path d="M12.5 7v10M12.5 17l-2-2M12.5 17l2-2" />
+          <path d="M17.5 17V7M17.5 7l-2 2M17.5 7l2 2" />
+        </svg>
+      );
     case 'heart':
       return (
         <svg {...common}>

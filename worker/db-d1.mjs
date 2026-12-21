@@ -356,6 +356,16 @@ export function createD1Repo(db) {
     return getCategories();
   }
 
+  async function updateCategory(id, patch = {}) {
+    const existing = await db.prepare('SELECT * FROM categories WHERE id = ?').bind(id).first();
+    if (!existing) return null;
+    const name_he = patch.name_he !== undefined ? String(patch.name_he).trim() || existing.name_he : existing.name_he;
+    const name_en = patch.name_en !== undefined ? String(patch.name_en).trim() || existing.name_en : existing.name_en;
+    const color = patch.color !== undefined ? String(patch.color) : existing.color;
+    await db.prepare('UPDATE categories SET name_he = ?, name_en = ?, color = ? WHERE id = ?').bind(name_he, name_en, color, id).run();
+    return db.prepare('SELECT * FROM categories WHERE id = ?').bind(id).first();
+  }
+
   async function deleteCategory(id) {
     const res = await db.prepare('DELETE FROM categories WHERE id = ? AND is_custom = 1').bind(id).run();
     return (res.meta?.changes || 0) > 0;
@@ -961,6 +971,7 @@ export function createD1Repo(db) {
     setSetting,
     getCategories,
     createCategory,
+    updateCategory,
     reorderCategories,
     deleteCategory,
     getItemListId,

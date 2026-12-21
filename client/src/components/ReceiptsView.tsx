@@ -6,12 +6,12 @@ import { Icon } from './Icons';
 interface ReceiptsViewProps {
   activeList: ShoppingList | null;
   lang: Lang;
-  onOpenSidebar: () => void;
+  onBack: () => void;
   onRestockItems: (items: { name: string; amount: number; unit: string; price: number }[]) => Promise<void>;
   onNotify: (msg: string) => void;
 }
 
-export function ReceiptsView({ activeList, lang, onOpenSidebar, onRestockItems, onNotify }: ReceiptsViewProps) {
+export function ReceiptsView({ activeList, lang, onBack, onRestockItems, onNotify }: ReceiptsViewProps) {
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -88,8 +88,8 @@ export function ReceiptsView({ activeList, lang, onOpenSidebar, onRestockItems, 
       <header className="addit-curved-header">
         <div className="addit-bar-top">
           <div className="addit-header-title-wrap">
-            <button type="button" className="addit-header-btn mobile-only" onClick={onOpenSidebar} aria-label={isHe ? 'תפריט' : 'Menu'}>
-              <Icon name="menu" size={22} />
+            <button type="button" className="addit-header-btn" onClick={onBack} aria-label={isHe ? 'חזרה' : 'Back'}>
+              <Icon name={isHe ? 'arrow-right' : 'arrow-left'} size={22} />
             </button>
             <div>
               <h1 className="addit-header-title">{isHe ? 'קבלות שמורות' : 'Saved Receipts'}</h1>

@@ -286,7 +286,19 @@ export const api = {
   createCategory: (body: { name_he: string; name_en?: string; color: string }) =>
     withFallback(
       () => req<{ category: Category }>('/api/v1/categories', { method: 'POST', body: JSON.stringify(body) }),
-      () => ({ category: { id: `cat_${Date.now()}`, name_he: body.name_he, name_en: body.name_en || body.name_he, color: body.color, icon: 'box', sort_order: 99 } })
+      () => ({ category: { id: `cat_${Date.now()}`, name_he: body.name_he, name_en: body.name_en || body.name_he, color: body.color, icon: 'box', sort_order: 99, is_custom: 1 } })
+    ),
+
+  updateCategory: (id: string, patch: { name_he?: string; name_en?: string; color?: string }) =>
+    withFallback(
+      () => req<{ category: Category }>(`/api/v1/categories/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+      () => ({ category: { id, name_he: patch.name_he || '', name_en: patch.name_en || patch.name_he || '', color: patch.color || '#2B6CB0', icon: 'box', sort_order: 99 } })
+    ),
+
+  deleteCategory: (id: string) =>
+    withFallback(
+      () => req<{ deleted: boolean }>(`/api/v1/categories/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+      () => ({ deleted: true })
     ),
 
   reorderCategories: (ordered_ids: string[]) =>

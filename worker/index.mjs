@@ -403,6 +403,12 @@ export async function handleWorkerRequest(request, env, ctx) {
         return jsonResponse({ categories: await repo.reorderCategories(body.ordered_ids || []) });
       }
       const catDelMatch = pathname.match(/^\/api\/v1\/categories\/([^/]+)$/);
+      if (method === 'PATCH' && catDelMatch) {
+        const body = await readJsonBody(request);
+        const category = await repo.updateCategory(catDelMatch[1], body);
+        if (!category) return jsonResponse({ error: 'קטגוריה לא נמצאה' }, 404);
+        return jsonResponse({ category });
+      }
       if (method === 'DELETE' && catDelMatch) {
         const ok = await repo.deleteCategory(catDelMatch[1]);
         if (!ok) return jsonResponse({ error: 'לא ניתן למחוק מחלקת מערכת' }, 400);

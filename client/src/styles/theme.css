@@ -42,32 +42,46 @@
   --inspector-w: 360px;
 
   /* 4 · AddIt Official Color Roles — Light Theme */
-  --color-bg: #F6F7F4;
+  --color-bg: #F5F6F5;
   --color-surface: #FFFFFF;
-  --color-surface-2: #F0F1EC;
-  --color-border: #E5E7E2;
-  --color-border-strong: #CCD1CA;
-  --color-text: #101417;
-  --color-text-2: #545E64;
-  --color-primary: #0E2A47;
-  --color-primary-hover: #173B61;
-  --color-primary-soft: #E4ECF5;
+  --color-surface-2: #EFEFE9;
+  --color-border: #EAECE9;
+  --color-border-strong: #C4C9CE;
+  --color-text: #11161B;
+  --color-text-2: #57616B;
+  --color-primary: #0D253E;
+  --color-primary-hover: #153658;
+  --color-primary-soft: #E5EDF5;
   --color-on-primary: #FFFFFF;
-  --color-header-bg: #0E2A47;
+  --color-header-bg: #0D253E;
   --color-header-text: #FFFFFF;
   --color-header-muted: #BDD0E4;
   --color-header-chip: rgba(255, 255, 255, 0.14);
   --color-success: #1E7A56;
-  --color-success-soft: #E0F2EA;
+  --color-success-soft: #E3F3EB;
   --color-on-success: #FFFFFF;
   --color-warning: #8A5A00;
-  --color-warning-soft: #FBF0DC;
-  --color-error: #C03428;
+  --color-warning-soft: #FBF0DA;
+  --color-error: #B83227;
   --color-error-soft: #FCE8E6;
   --color-on-error: #FFFFFF;
-  --color-inverse-bg: #0E2A47;
+  --color-inverse-bg: #0D253E;
   --color-inverse-text: #FFFFFF;
-  --color-scrim: rgba(14, 23, 35, 0.48);
+  --color-scrim: rgba(13, 24, 38, 0.46);
+
+  /* Drawer icon tiles */
+  --drawer-tile-gray-bg: #F1F2F4;
+  --drawer-tile-gray-fg: #4B5563;
+  --drawer-tile-mint-bg: #E3F3EB;
+  --drawer-tile-mint-fg: #247A58;
+  --drawer-tile-gold-bg: #FBF0DA;
+  --drawer-tile-gold-fg: #B87A18;
+  --drawer-badge-red: #B83227;
+  --drawer-ring: #3F7568;
+  --drawer-header-bg:
+    radial-gradient(circle at 86% 18%, rgba(36, 118, 96, 0.56) 0%, rgba(13, 37, 62, 0) 58%),
+    radial-gradient(circle at 14% 12%, rgba(86, 112, 138, 0.44) 0%, rgba(13, 37, 62, 0) 55%),
+    linear-gradient(180deg, #16304B 0%, #0D253E 100%);
 
   /* 5 · Corner Radius Scale */
   --radius-field: 10px;
@@ -125,6 +139,18 @@
   --color-scrim: rgba(0, 0, 0, 0.72);
   --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.35);
   --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.56);
+
+  --drawer-tile-gray-bg: #262825;
+  --drawer-tile-gray-fg: #C4C9C2;
+  --drawer-tile-mint-bg: #1B3328;
+  --drawer-tile-mint-fg: #4CC08C;
+  --drawer-tile-gold-bg: #332B19;
+  --drawer-tile-gold-fg: #E5B95C;
+  --drawer-badge-red: #D14A3E;
+  --drawer-ring: #4CC08C;
+  --drawer-header-bg:
+    radial-gradient(circle at 86% 18%, rgba(42, 118, 92, 0.42) 0%, rgba(24, 26, 24, 0) 58%),
+    linear-gradient(180deg, #1E2426 0%, #151716 100%);
 
   color-scheme: dark;
 }

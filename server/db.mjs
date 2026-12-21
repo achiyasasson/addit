@@ -421,6 +421,16 @@ export function createRepo(db) {
     return getCategories();
   }
 
+  function updateCategory(id, patch = {}) {
+    const existing = db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
+    if (!existing) return null;
+    const name_he = patch.name_he !== undefined ? String(patch.name_he).trim() || existing.name_he : existing.name_he;
+    const name_en = patch.name_en !== undefined ? String(patch.name_en).trim() || existing.name_en : existing.name_en;
+    const color = patch.color !== undefined ? String(patch.color) : existing.color;
+    db.prepare('UPDATE categories SET name_he = ?, name_en = ?, color = ? WHERE id = ?').run(name_he, name_en, color, id);
+    return db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
+  }
+
   function deleteCategory(id) {
     const cat = db.prepare('SELECT * FROM categories WHERE id = ?').get(id);
     if (!cat || !cat.is_custom) return false;
@@ -1145,6 +1155,7 @@ export function createRepo(db) {
     getUsers,
     getCategories,
     createCategory,
+    updateCategory,
     reorderCategories,
     deleteCategory,
     getLists,

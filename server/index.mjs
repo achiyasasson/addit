@@ -432,6 +432,13 @@ export function createAddItServer({ dbPath } = {}) {
           return sendJson(res, 200, { categories });
         }
         const catDelMatch = pathname.match(/^\/api\/v1\/categories\/([^/]+)$/);
+        if (method === 'PATCH' && catDelMatch) {
+          const body = await readBody(req);
+          const category = repo.updateCategory(catDelMatch[1], body);
+          if (!category) return sendJson(res, 404, { error: 'קטגוריה לא נמצאה' });
+          broadcast({ type: 'category.updated', actor: actor.name });
+          return sendJson(res, 200, { category });
+        }
         if (method === 'DELETE' && catDelMatch) {
           const ok = repo.deleteCategory(catDelMatch[1]);
           if (!ok) return sendJson(res, 400, { error: 'לא ניתן למחוק מחלקת מערכת' });

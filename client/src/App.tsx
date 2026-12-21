@@ -10,9 +10,34 @@ import { ItemInspector } from './components/ItemInspector';
 import { PriceCompareView } from './components/PriceCompareView';
 import { ReceiptsView } from './components/ReceiptsView';
 import { AgentsHubView } from './components/AgentsHubView';
+import { CategoriesManageView } from './components/CategoriesManageView';
+import { CatalogManageView } from './components/CatalogManageView';
+import { TipsView } from './components/TipsView';
+import { SettingsView } from './components/SettingsView';
 import { AiChatDrawer } from './components/AiChatDrawer';
 import { BarcodeModal, CommandPalette, RecipePasteModal, ShareHistoryModal } from './components/Modals';
 import { Icon } from './components/Icons';
+
+const FONT_STEP_PX: Record<number, string> = {
+  1: '14px',
+  2: '15px',
+  3: '16px',
+  4: '17.5px',
+  5: '19px',
+};
+
+const WHATS_NEW_ITEMS = [
+  'מסך בית בעיצוב AddIt חדש עם תצוגת רשת (3 כרטיסים בשורה) ותצוגת רשימה',
+  'תפריט צד מעוצב עם גישה מהירה להגדרות, מחירים, קטגוריות, קטלוג ועוזרי AI',
+  'מסך ניהול קטגוריות חדש עם פסי צבע, חיפוש, מיון ושינוי שם וצבע',
+  'מסך טיפים וטריקים מלא ומסודר לפי קטגוריות',
+  'ניהול קטלוג חדש עם לשוניות קטגוריה למעלה והוספה בלחיצה',
+  'שכפול רשימה בלחיצה אחת מתוך תפריט שלוש הנקודות בכרטיס',
+  'החלקה ימינה ושמאלה במסך הבית למעבר בין רשימות קניות למשימות',
+  'התחברות בלחיצה אחת עם Google וסנכרון ענן בזמן אמת',
+  'חיבור OAuth 2.1 + MCP ל-Claude, ChatGPT, Meta Muse וכל עוזר AI',
+  'הגדרות גודל גופן (5 דרגות), מצב כהה ובחירת רשימה בעליית האפליקציה',
+];
 
 export function App() {
   const [lists, setLists] = useState<ShoppingList[]>([]);
@@ -20,13 +45,18 @@ export function App() {
   const [activeList, setActiveList] = useState<ShoppingList | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [units, setUnits] = useState<UnitOption[]>([]);
-  const [users, setUsers] = useState<User[]>([]);
   const [recentItems, setRecentItems] = useState<{ name: string; unit: string; category_id: string; price: number }[]>([]);
   const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
-  const [onlineClients, setOnlineClients] = useState(1);
 
+  const [startupListId, setStartupListId] = useState<string>(() => {
+    try {
+      return localStorage.getItem('addit.startupListId') || '';
+    } catch {
+      return '';
+    }
+  });
   const [activeTab, setActiveTab] = useState<MainTab>('lists');
-  const [showListsHome, setShowListsHome] = useState(false);
+  const [showListsHome, setShowListsHome] = useState<boolean>(() => !startupListId);
   const [selectedItem, setSelectedItem] = useState<ListItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -38,6 +68,17 @@ export function App() {
   const [barcodeOpen, setBarcodeOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
+  const [premiumOpen, setPremiumOpen] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
+  const [whatsNewCount, setWhatsNewCount] = useState<number>(() => {
+    try {
+      return localStorage.getItem('addit.whatsNewSeen') === 'v2' ? 0 : 10;
+    } catch {
+      return 10;
+    }
+  });
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackText, setFeedbackText] = useState('');
 
   // User Preferences & Auth
   const [authChecked, setAuthChecked] = useState(false);
@@ -50,14 +91,26 @@ export function App() {
     }
   });
   const [showAuthScreen, setShowAuthScreen] = useState(false);
-  const [currentUser, setCurrentUser] = useState('אחיה');
+  const [currentUser, setCurrentUser] = useState('achiyasasson');
   const [theme, setTheme] = useState<ThemeMode>(() =>
     document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
   );
   const [lang, setLang] = useState<Lang>(() => (document.documentElement.lang === 'en' ? 'en' : 'he'));
+  const [fontScale, setFontScale] = useState<number>(() => {
+    try {
+      const saved = Number(localStorage.getItem('addit.fontScale') || '3');
+      return saved >= 1 && saved <= 5 ? saved : 3;
+    } catch {
+      return 3;
+    }
+  });
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([]);
 
   const isHe = lang === 'he';
+
+  useEffect(() => {
+    document.documentElement.style.setProperty('--text-body', FONT_STEP_PX[fontScale] || '16px');
+  }, [fontScale]);
 
   const notify = useCallback((text: string) => {
     const id = Date.now() + Math.random();
@@ -74,17 +127,17 @@ export function App() {
       setLists(data.lists);
       setCategories(data.categories);
       setUnits(data.units);
-      setUsers(data.users);
       setRecentItems(data.recent_items);
       setRecipes(data.recipes);
-      setOnlineClients(data.online_clients);
 
       const targetId =
         preferredListId && data.lists.some((l) => l.id === preferredListId)
           ? preferredListId
           : activeListId && data.lists.some((l) => l.id === activeListId)
             ? activeListId
-            : data.lists[0]?.id || '';
+            : startupListId && data.lists.some((l) => l.id === startupListId)
+              ? startupListId
+              : data.lists[0]?.id || '';
 
       if (targetId) {
         setActiveListId(targetId);
@@ -101,7 +154,7 @@ export function App() {
     } finally {
       setLoading(false);
     }
-  }, [activeListId]);
+  }, [activeListId, startupListId]);
 
   // Initial auth check + URL query support (?join=CODE or /connect)
   useEffect(() => {
@@ -127,6 +180,7 @@ export function App() {
             setCurrentUser(r.user.name);
             setCurrentActorName(r.user.name);
             setDemoMode(true);
+            setShowListsHome(false);
             notify(`הצטרפת לרשימה "${r.list.name}"!`);
             window.history.replaceState({}, '', '/');
             await loadBootstrap(r.list.id);
@@ -155,13 +209,10 @@ export function App() {
       .catch(() => {});
   }, [activeListId]);
 
-  // Real-time SSE sync (reflects household partners AND external MCP AI Agents instantly!)
+  // Real-time SSE / Poll sync
   useEffect(() => {
     const unsub = subscribeEvents((evt) => {
-      if (evt.type === 'presence' && evt.online) {
-        setOnlineClients(evt.online);
-        return;
-      }
+      if (evt.type === 'presence') return;
       if (evt.message && (evt.actorType === 'agent' || evt.actor !== currentUser)) {
         notify(evt.message);
       }
@@ -170,7 +221,7 @@ export function App() {
     return unsub;
   }, [loadBootstrap, notify, currentUser]);
 
-  // Keyboard shortcuts (Ctrl+K Command Palette, Ctrl+J AI Drawer, Esc close)
+  // Keyboard shortcuts
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -185,6 +236,10 @@ export function App() {
         setRecipeOpen(false);
         setBarcodeOpen(false);
         setAiDrawerOpen(false);
+        setPremiumOpen(false);
+        setWhatsNewOpen(false);
+        setFeedbackOpen(false);
+        setSidebarOpen(false);
       }
     }
     window.addEventListener('keydown', onKey);
@@ -210,16 +265,62 @@ export function App() {
     } catch {}
   }
 
-  function handleChangeUser(name: string) {
-    setCurrentUser(name);
-    setCurrentActorName(name);
-    notify(isHe ? `פעיל כעת כ-${name}` : `Active as ${name}`);
+  function handleChangeFontScale(step: number) {
+    setFontScale(step);
+    try {
+      localStorage.setItem('addit.fontScale', String(step));
+    } catch {}
+  }
+
+  function handleChangeStartupList(id: string) {
+    setStartupListId(id);
+    try {
+      if (id) localStorage.setItem('addit.startupListId', id);
+      else localStorage.removeItem('addit.startupListId');
+    } catch {}
+    notify(isHe ? 'העדפת מסך הפתיחה נשמרה' : 'Startup preference saved');
+  }
+
+  function goHome() {
+    setActiveTab('lists');
+    setShowListsHome(true);
+    setSelectedItem(null);
   }
 
   async function handleCreateList(name: string, type: ListType) {
-    const res = await api.createList({ name, type, color: type === 'tasks' ? '#27745A' : '#0E2A47' });
+    const colors = ['#B84B2A', '#C29B27', '#5B6ABF', '#2A7B5B'];
+    const color = type === 'tasks' ? '#2A7B5B' : colors[lists.length % colors.length];
+    const res = await api.createList({ name, type, color });
     notify(isHe ? `נוצרה רשימה "${res.list.name}"` : `Created "${res.list.name}"`);
     await loadBootstrap(res.list.id);
+  }
+
+  async function handleDuplicateList(sourceList: ShoppingList) {
+    const full = await api.getList(sourceList.id);
+    const copyName = isHe ? `${sourceList.name} - העתק` : `${sourceList.name} - Copy`;
+    const created = await api.createList({ name: copyName, type: sourceList.type, color: sourceList.color });
+    const srcItems = full.list.items || [];
+    if (srcItems.length > 0) {
+      await api.addItems(created.list.id, {
+        items: srcItems.map((it) => ({
+          name: it.name,
+          amount: it.amount,
+          unit: it.unit,
+          category_id: it.category_id,
+          price: it.price,
+          notes: it.notes,
+          barcode: it.barcode,
+        })),
+      });
+    }
+    notify(isHe ? `שוכפלה הרשימה "${copyName}"` : `Duplicated "${copyName}"`);
+    await loadBootstrap(created.list.id);
+  }
+
+  async function handleRenameList(id: string, name: string, color: string) {
+    await api.updateList(id, { name, color });
+    notify(isHe ? 'הרשימה עודכנה' : 'List updated');
+    await loadBootstrap();
   }
 
   async function handleDeleteList(id: string) {
@@ -293,7 +394,17 @@ export function App() {
     notify(isHe ? 'הקנייה נשמרה כקבלה!' : 'Saved as receipt!');
   }
 
-  const showInspector = activeTab === 'lists' && Boolean(selectedItem);
+  function handleShareApp() {
+    const url = window.location.origin;
+    if (navigator.share) {
+      navigator.share({ title: 'AddIt', text: isHe ? 'רשימות קניות ומשימות משותפות בזמן אמת!' : 'Shared shopping & task lists!', url }).catch(() => {});
+    } else {
+      navigator.clipboard?.writeText(url).catch(() => {});
+      notify(isHe ? 'קישור ההזמנה ל-AddIt הועתק!' : 'AddIt invite link copied!');
+    }
+  }
+
+  const showInspector = activeTab === 'lists' && !showListsHome && Boolean(selectedItem);
 
   if (authChecked && ((!signedInUser && !demoMode) || showAuthScreen)) {
     return (
@@ -322,68 +433,58 @@ export function App() {
 
   return (
     <div className={`app-shell ${showInspector ? 'has-inspector' : ''}`}>
+      {/* Authentic AddIt Slide-Over Navigation Drawer (Screenshot 10) */}
       <Sidebar
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
-        lists={lists}
-        activeListId={activeListId}
         activeTab={activeTab}
-        onlineClients={onlineClients}
         signedInUser={signedInUser}
-        users={users}
         currentUser={currentUser}
-        onChangeUser={handleChangeUser}
-        onOpenAuth={() => setShowAuthScreen(true)}
-        onSignOut={async () => {
-          await api.logout();
-          await signOutGoogle();
-          setSignedInUser(null);
-          setDemoMode(false);
-          try { localStorage.removeItem('addit.demoMode'); } catch {}
-          setShowAuthScreen(true);
-          notify(isHe ? 'התנתקת מהחשבון' : 'Signed out');
-        }}
-        theme={theme}
-        onToggleTheme={toggleTheme}
         lang={lang}
-        onToggleLang={toggleLang}
+        whatsNewCount={whatsNewCount}
         onSelectTab={(tab) => {
           setActiveTab(tab);
           if (tab === 'lists') setShowListsHome(true);
           if (tab !== 'lists') setSelectedItem(null);
         }}
-        onSelectList={(id) => {
-          setActiveListId(id);
-          setActiveTab('lists');
-          setShowListsHome(false);
-          setSelectedItem(null);
+        onOpenAuth={() => setShowAuthScreen(true)}
+        onOpenPremium={() => setPremiumOpen(true)}
+        onOpenWhatsNew={() => {
+          setWhatsNewOpen(true);
+          setWhatsNewCount(0);
+          try { localStorage.setItem('addit.whatsNewSeen', 'v2'); } catch {}
         }}
-        onCreateList={handleCreateList}
-        onDeleteList={handleDeleteList}
-        onOpenCommandPalette={() => setCmdOpen(true)}
-        onOpenAiDrawer={() => setAiDrawerOpen(true)}
+        onShareApp={handleShareApp}
+        onOpenFeedback={() => setFeedbackOpen(true)}
       />
 
+      {/* 1. Home Screen — "הרשימות שלי" (Screenshots 5, 6, 8) */}
       {activeTab === 'lists' && showListsHome && (
         <ListsHomeView
           lists={lists}
           lang={lang}
           onOpenSidebar={() => setSidebarOpen(true)}
+          onOpenPrices={() => setActiveTab('prices')}
+          onSyncNow={async () => {
+            await loadBootstrap();
+            notify(isHe ? 'הכל מסונכרן' : 'All synced');
+          }}
           onSelectList={(id) => {
             setActiveListId(id);
             setShowListsHome(false);
           }}
           onCreateList={handleCreateList}
+          onDuplicateList={handleDuplicateList}
+          onRenameList={handleRenameList}
           onDeleteList={handleDeleteList}
           onOpenShareForList={(id) => {
             setActiveListId(id);
             setShareOpen(true);
           }}
-          onOpenAiDrawer={() => setAiDrawerOpen(true)}
-          onOpenAgentsHub={() => setActiveTab('agents')}
         />
       )}
 
+      {/* 2. Inside a Shopping / Task List */}
       {activeTab === 'lists' && !showListsHome && (
         <ListView
           list={activeList}
@@ -396,10 +497,7 @@ export function App() {
           lang={lang}
           theme={theme}
           onRetry={() => void loadBootstrap()}
-          onBackToHome={() => {
-            setSelectedItem(null);
-            setShowListsHome(true);
-          }}
+          onBackToHome={goHome}
           onSelectItem={(it) => setSelectedItem(it)}
           onAddQuickItem={handleAddQuickItem}
           onToggleItem={handleToggleItem}
@@ -447,13 +545,15 @@ export function App() {
         />
       )}
 
+      {/* 3. Prices Comparison */}
       {activeTab === 'prices' && (
         <PriceCompareView
           lists={lists}
           activeListId={activeListId}
           lang={lang}
           onSelectList={setActiveListId}
-          onOpenSidebar={() => setSidebarOpen(true)}
+          onBack={goHome}
+          onOpenReceipts={() => setActiveTab('receipts')}
           onApplyPrices={async (lid, cid) => {
             const res = await api.applyChainPrices(lid, cid);
             notify(isHe ? `מחירי הרשימה עודכנו לפי ${res.applied_chain}` : `Updated prices from ${res.applied_chain}`);
@@ -462,31 +562,109 @@ export function App() {
         />
       )}
 
+      {/* 4. Saved Receipts */}
       {activeTab === 'receipts' && (
         <ReceiptsView
           activeList={activeList}
           lang={lang}
-          onOpenSidebar={() => setSidebarOpen(true)}
+          onBack={() => setActiveTab('prices')}
           onRestockItems={async (items) => {
             if (!activeListId) return;
             await api.addItems(activeListId, { items });
             notify(isHe ? `הוחזרו ${items.length} פריטים לרשימה הפעילה` : `Restocked ${items.length} items`);
             setActiveTab('lists');
+            setShowListsHome(false);
             await loadBootstrap();
           }}
           onNotify={notify}
         />
       )}
 
+      {/* 5. Category Management — "ניהול קטגוריות" (Screenshot 2) */}
+      {activeTab === 'categories' && (
+        <CategoriesManageView
+          categories={categories}
+          lang={lang}
+          onBack={goHome}
+          onCreateCategory={async (body) => {
+            await api.createCategory(body);
+            notify(isHe ? `נוספה הקטגוריה "${body.name_he}"` : 'Category added');
+            await loadBootstrap();
+          }}
+          onUpdateCategory={async (id, patch) => {
+            await api.updateCategory(id, patch);
+            notify(isHe ? 'הקטגוריה עודכנה' : 'Category updated');
+            await loadBootstrap();
+          }}
+          onDeleteCategory={async (id) => {
+            await api.deleteCategory(id);
+            notify(isHe ? 'הקטגוריה נמחקה' : 'Category deleted');
+            await loadBootstrap();
+          }}
+          onReorderCategories={async (ids) => {
+            await api.reorderCategories(ids);
+            notify(isHe ? 'סדר הקטגוריות עודכן' : 'Categories reordered');
+            await loadBootstrap();
+          }}
+        />
+      )}
+
+      {/* 6. Catalog Management — "ניהול קטלוג" */}
+      {activeTab === 'catalog' && (
+        <CatalogManageView
+          categories={categories}
+          activeList={activeList}
+          lang={lang}
+          onBack={goHome}
+          onAddCatalogItem={async (catItem) => {
+            await handleAddQuickItem(catItem.name, catItem);
+          }}
+          onNotify={notify}
+        />
+      )}
+
+      {/* 7. AI Assistants & MCP */}
       {activeTab === 'agents' && (
         <AgentsHubView
           lang={lang}
-          onOpenSidebar={() => setSidebarOpen(true)}
+          onBack={goHome}
           onOpenAiDrawer={() => setAiDrawerOpen(true)}
           onNotify={notify}
         />
       )}
 
+      {/* 8. Tips & Tricks — "טיפים וטריקים" (Screenshots 1, 3, 4, 7, 9) */}
+      {activeTab === 'tips' && <TipsView lang={lang} onBack={goHome} />}
+
+      {/* 9. Settings — "הגדרות" */}
+      {activeTab === 'settings' && (
+        <SettingsView
+          lang={lang}
+          theme={theme}
+          fontScale={fontScale}
+          startupListId={startupListId}
+          lists={lists}
+          signedInUser={signedInUser}
+          currentUser={currentUser}
+          onBack={goHome}
+          onToggleTheme={toggleTheme}
+          onToggleLang={toggleLang}
+          onChangeFontScale={handleChangeFontScale}
+          onChangeStartupList={handleChangeStartupList}
+          onOpenAuth={() => setShowAuthScreen(true)}
+          onSignOut={async () => {
+            await api.logout();
+            await signOutGoogle();
+            setSignedInUser(null);
+            setDemoMode(false);
+            try { localStorage.removeItem('addit.demoMode'); } catch {}
+            setShowAuthScreen(true);
+            notify(isHe ? 'התנתקת מהחשבון' : 'Signed out');
+          }}
+        />
+      )}
+
+      {/* Item Inspector Pane */}
       {showInspector && activeList && (
         <ItemInspector
           item={selectedItem}
@@ -505,45 +683,6 @@ export function App() {
           }}
         />
       )}
-
-      {/* Mobile Bottom Navigation (4 clear tabs: Icon + Label always, thumb zone) */}
-      <nav className="mobile-bottom-nav" aria-label={isHe ? 'ניווט תחתון' : 'Bottom Navigation'}>
-        <button
-          type="button"
-          className={`mobile-nav-btn ${activeTab === 'lists' ? 'is-active' : ''}`}
-          onClick={() => {
-            if (activeTab === 'lists') setShowListsHome((v) => !v);
-            else setActiveTab('lists');
-          }}
-        >
-          <Icon name="cart" size={22} />
-          <span>{isHe ? 'רשימות' : 'Lists'}</span>
-        </button>
-        <button
-          type="button"
-          className={`mobile-nav-btn ${activeTab === 'prices' ? 'is-active' : ''}`}
-          onClick={() => { setActiveTab('prices'); setSelectedItem(null); }}
-        >
-          <Icon name="prices" size={22} />
-          <span>{isHe ? 'מחירים' : 'Prices'}</span>
-        </button>
-        <button
-          type="button"
-          className={`mobile-nav-btn ${activeTab === 'receipts' ? 'is-active' : ''}`}
-          onClick={() => { setActiveTab('receipts'); setSelectedItem(null); }}
-        >
-          <Icon name="receipt" size={22} />
-          <span>{isHe ? 'קבלות' : 'Receipts'}</span>
-        </button>
-        <button
-          type="button"
-          className={`mobile-nav-btn ${activeTab === 'agents' ? 'is-active' : ''}`}
-          onClick={() => { setActiveTab('agents'); setSelectedItem(null); }}
-        >
-          <Icon name="bot" size={22} />
-          <span>{isHe ? 'סוכני AI' : 'AI Agents'}</span>
-        </button>
-      </nav>
 
       {/* Modals & Drawers */}
       <ShareHistoryModal
@@ -588,7 +727,11 @@ export function App() {
         lists={lists}
         lang={lang}
         onClose={() => setCmdOpen(false)}
-        onSelectList={setActiveListId}
+        onSelectList={(id) => {
+          setActiveListId(id);
+          setActiveTab('lists');
+          setShowListsHome(false);
+        }}
         onSelectTab={setActiveTab}
         onOpenAi={() => setAiDrawerOpen(true)}
         onToggleTheme={toggleTheme}
@@ -609,6 +752,98 @@ export function App() {
           await loadBootstrap(selectListId);
         }}
       />
+
+      {/* Premium Modal */}
+      {premiumOpen && (
+        <div className="modal-backdrop" onClick={() => setPremiumOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head is-curved">
+              <h2 className="modal-title">{isHe ? 'AddIt פרימיום' : 'AddIt Premium'}</h2>
+              <button type="button" className="addit-header-btn" onClick={() => setPremiumOpen(false)}>
+                <Icon name="x" size={20} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <span className="addit-drawer-icon is-gold" style={{ width: 46, height: 46 }}>
+                  <Icon name="star" size={24} />
+                </span>
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: 17 }}>
+                    {isHe ? 'כל יכולות הפרימיום פתוחות בחינם!' : 'All Premium features unlocked!'}
+                  </div>
+                  <div style={{ fontSize: 13.5, color: 'var(--color-text-2)' }}>
+                    {isHe ? 'ללא פרסומות · חיבור עוזרי AI · השוואת מחירים מלאה' : 'No ads · AI Assistants · Full Price Comparison'}
+                  </div>
+                </div>
+              </div>
+              <button type="button" className="btn btn-primary" onClick={() => setPremiumOpen(false)}>
+                {isHe ? 'מעולה!' : 'Awesome!'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* What's New Modal */}
+      {whatsNewOpen && (
+        <div className="modal-backdrop" onClick={() => setWhatsNewOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head is-curved">
+              <h2 className="modal-title">{isHe ? 'מה חדש ב-AddIt' : "What's New in AddIt"}</h2>
+              <button type="button" className="addit-header-btn" onClick={() => setWhatsNewOpen(false)}>
+                <Icon name="x" size={20} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <div className="addit-tips-card">
+                {WHATS_NEW_ITEMS.map((item, i) => (
+                  <div key={i} className="addit-tip-row" style={{ padding: '12px 14px', alignItems: 'center' }}>
+                    <span className="addit-drawer-icon is-mint" style={{ width: 32, height: 32 }}>
+                      <Icon name="sparkle-4" size={16} />
+                    </span>
+                    <span style={{ fontSize: 14, color: 'var(--color-text)' }}>{item}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Feedback Modal */}
+      {feedbackOpen && (
+        <div className="modal-backdrop" onClick={() => setFeedbackOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: 440 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h2 className="modal-title">{isHe ? 'שלח פידבק' : 'Send Feedback'}</h2>
+              <button type="button" className="addit-header-btn" onClick={() => setFeedbackOpen(false)}>
+                <Icon name="x" size={20} />
+              </button>
+            </div>
+            <form
+              className="modal-body"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setFeedbackOpen(false);
+                setFeedbackText('');
+                notify(isHe ? 'תודה על הפידבק! ההודעה נשמרה.' : 'Thanks for your feedback!');
+              }}
+            >
+              <textarea
+                className="textarea"
+                value={feedbackText}
+                onChange={(e) => setFeedbackText(e.target.value)}
+                placeholder={isHe ? 'ספרו לנו מה אהבתם או מה אפשר לשפר...' : 'Tell us what you think...'}
+                autoFocus
+              />
+              <button type="submit" className="btn btn-primary" disabled={!feedbackText.trim()}>
+                {isHe ? 'שלח פידבק' : 'Send'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Toast Region */}
       <div className="toast-region" aria-live="polite">

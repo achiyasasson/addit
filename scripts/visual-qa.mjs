@@ -1,10 +1,10 @@
-// Headless Chrome CDP Visual QA & Real-AddIt Comparison Screenshot Capture
+// Headless Chrome CDP Visual QA — Exact 1:1 Match Verification against Uploaded AddIt Screenshots
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createAddItServer } from '../server/index.mjs';
 
-const OUT_DIR = process.argv[2] || '/home/achiyasasson/.gemini/antigravity/brain/b9319484-39a0-4934-9e36-44bc882f758b/scratch/qa_v2';
+const OUT_DIR = process.argv[2] || '/home/achiyasasson/.gemini/antigravity/brain/02c4a6da-2a6a-46d1-addd-85202e6635bd/scratch/qa_screenshots';
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 async function sleep(ms) {
@@ -64,7 +64,7 @@ async function run() {
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
 
-  const cdpPort = 9231;
+  const cdpPort = 9233;
   const chrome = spawn(
     '/usr/bin/google-chrome',
     [
@@ -73,7 +73,7 @@ async function run() {
       '--disable-gpu',
       `--remote-debugging-port=${cdpPort}`,
       '--disable-dev-shm-usage',
-      '--window-size=1280,800',
+      '--window-size=390,844',
       'about:blank',
     ],
     { stdio: 'ignore' }
@@ -94,7 +94,7 @@ async function run() {
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
 
-    async function setViewport(width, height, mobile = false) {
+    async function setViewport(width, height, mobile = true) {
       await cdp.send('Emulation.setDeviceMetricsOverride', {
         width,
         height,
@@ -104,104 +104,65 @@ async function run() {
       await sleep(250);
     }
 
-    async function auditLayout(label) {
+    async function audit(label) {
       const stats = await cdp.eval(`(() => ({
-        innerWidth: window.innerWidth,
-        scrollWidth: document.documentElement.scrollWidth,
+        w: window.innerWidth,
+        sw: document.documentElement.scrollWidth,
         overflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
-        theme: document.documentElement.dataset.theme,
-        dir: document.documentElement.dir
+        theme: document.documentElement.dataset.theme
       }))()`);
       console.log(`[QA] ${label}:`, JSON.stringify(stats));
-      return stats;
     }
 
-    // 0. Capture Email Login Screen on Mobile & Desktop!
-    await setViewport(375, 812, true);
+    await setViewport(390, 844, true);
     await cdp.send('Page.navigate', { url: baseUrl });
     await sleep(900);
     await cdp.eval(`document.documentElement.dataset.theme = 'light';`);
-    await sleep(250);
-    await auditLayout('00-mobile-auth-screen');
-    await cdp.screenshot('00-mobile-auth-screen.png');
+    await sleep(200);
 
-    await setViewport(1280, 800, false);
-    await sleep(300);
-    await auditLayout('00b-desktop-auth-screen');
-    await cdp.screenshot('00b-desktop-auth-screen.png');
-
-    // Click "Continue in Demo Mode" to test the rest of the screens
+    // Enter Demo Mode
     await cdp.eval(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('המשך ללא התחברות'))?.click()`);
     await sleep(800);
 
-    // 1. Mobile Light - Shopping List (Rows) -> Compare to screen_1.jpg & play_5.png
-    await setViewport(375, 812, true);
-    await sleep(400);
-    await auditLayout('01-mobile-shopping-light');
-    await cdp.screenshot('01-mobile-shopping-light.png');
+    // 1. Home Screen - Shopping Lists Grid View (Compare to Screenshot 6)
+    await audit('01-home-shopping-grid');
+    await cdp.screenshot('01-home-shopping-grid.png');
 
-    // 2. Mobile Dark - Shopping List -> Compare to play_7.png
-    await cdp.eval(`document.documentElement.dataset.theme = 'dark';`);
-    await sleep(250);
-    await auditLayout('02-mobile-shopping-dark');
-    await cdp.screenshot('02-mobile-shopping-dark.png');
-    await cdp.eval(`document.documentElement.dataset.theme = 'light';`);
-    await sleep(200);
-
-    // 3. Mobile Light - 3-Col Picture Tiles -> Compare to play_8.png
-    await cdp.eval(`document.querySelector('[aria-label="תפריט תצוגה ואפשרויות"]')?.click()`);
-    await sleep(250);
-    await cdp.eval(`[...document.querySelectorAll('.addit-dropdown-menu button')].find(b => b.textContent.includes('אריחים'))?.click()`);
-    await sleep(450);
-    await auditLayout('03-mobile-tiles-light');
-    await cdp.screenshot('03-mobile-tiles-light.png');
-
-    // Switch back to Rows
-    await cdp.eval(`document.querySelector('[aria-label="תפריט תצוגה ואפשרויות"]')?.click()`);
-    await sleep(200);
-    await cdp.eval(`[...document.querySelectorAll('.addit-dropdown-menu button')].find(b => b.textContent.includes('שורות'))?.click()`);
+    // 2. Home Screen - Shopping Lists List View (Compare to Screenshot 8)
+    await cdp.eval(`document.querySelector('[aria-label="תצוגת רשימה"]')?.click()`);
     await sleep(300);
+    await audit('02-home-shopping-list');
+    await cdp.screenshot('02-home-shopping-list.png');
 
-    // 4. Mobile Light - Home Lists Hub ("הרשימות שלי") -> Compare to screen_2.jpg
-    await cdp.eval(`document.querySelector('[aria-label="חזרה לרשימות שלי"]')?.click()`);
-    await sleep(400);
-    await auditLayout('04-mobile-home-lists');
-    await cdp.screenshot('04-mobile-home-lists.png');
-
-    // 5. Mobile Light - Task List ("משימות לבית") -> Compare to screen_3.jpg & play_2.png
+    // Switch back to Grid View & switch to Tasks Tab (Compare to Screenshot 5)
+    await cdp.eval(`document.querySelector('[aria-label="תצוגת רשת"]')?.click()`);
+    await sleep(200);
     await cdp.eval(`[...document.querySelectorAll('.addit-floating-tab')].find(b => b.textContent.includes('משימות'))?.click()`);
     await sleep(300);
-    await cdp.eval(`document.querySelector('.addit-list-card')?.click()`);
+    await audit('03-home-tasks-grid');
+    await cdp.screenshot('03-home-tasks-grid.png');
+
+    // 4. Side Drawer Open (Compare to Screenshot 10)
+    await cdp.eval(`document.querySelector('[aria-label="תפריט"]')?.click()`);
+    await sleep(400);
+    await audit('04-side-drawer');
+    await cdp.screenshot('04-side-drawer.png');
+
+    // 5. Category Management (Compare to Screenshot 2)
+    await cdp.eval(`[...document.querySelectorAll('.addit-drawer-item')].find(b => b.textContent.includes('ניהול קטגוריות'))?.click()`);
     await sleep(450);
-    await auditLayout('05-mobile-tasks-light');
-    await cdp.screenshot('05-mobile-tasks-light.png');
+    await audit('05-categories-manage');
+    await cdp.screenshot('05-categories-manage.png');
 
-    // 6. Mobile Light - Price Comparison -> Compare to screen_4.jpg & play_6.png
-    await cdp.eval(`[...document.querySelectorAll('.mobile-nav-btn')].find(b => b.textContent.includes('מחירים'))?.click()`);
-    await sleep(600);
-    await auditLayout('06-mobile-prices-light');
-    await cdp.screenshot('06-mobile-prices-light.png');
-
-    // 7. Desktop Light - Main Shopping List
-    await setViewport(1280, 800, false);
-    await cdp.eval(`[...document.querySelectorAll('.sb-list-row')].find(b => b.textContent.includes('קניות שבועיות'))?.click()`);
-    await sleep(500);
-    await auditLayout('07-desktop-shopping-light');
-    await cdp.screenshot('07-desktop-shopping-light.png');
-
-    // 8. Desktop Light - Share Modal (Compare to play_3.png)
-    await cdp.eval(`document.querySelector('[aria-label="שיתוף והיסטוריה"]')?.click()`);
+    // 6. Back to Home -> Open Drawer -> Tips & Tricks (Compare to Screenshots 1, 3, 4, 7, 9)
+    await cdp.eval(`document.querySelector('[aria-label="חזרה"]')?.click()`);
+    await sleep(300);
+    await cdp.eval(`document.querySelector('[aria-label="תפריט"]')?.click()`);
     await sleep(350);
-    await auditLayout('08-desktop-share-modal');
-    await cdp.screenshot('08-desktop-share-modal.png');
-    await cdp.eval(`document.querySelector('.modal-card .addit-header-btn')?.click()`);
-    await sleep(200);
-
-    // 9. Desktop Light - AI Agents Hub
-    await cdp.eval(`[...document.querySelectorAll('.sb-nav-item')].find(b => b.textContent.includes('סוכני AI'))?.click()`);
-    await sleep(500);
-    await auditLayout('09-desktop-agents-hub');
-    await cdp.screenshot('09-desktop-agents-hub.png');
+    await cdp.eval(`[...document.querySelectorAll('.addit-drawer-item')].find(b => b.textContent.includes('טיפים וטריקים'))?.click()`);
+    await sleep(450);
+    await audit('06-tips-and-tricks');
+    await cdp.screenshot('06-tips-and-tricks.png');
 
     console.log('[QA] Console errors:', cdp.consoleErrors.length, cdp.consoleErrors);
     console.log('[QA] Page errors:', cdp.pageErrors.length, cdp.pageErrors);

@@ -10,7 +10,8 @@ interface PriceCompareViewProps {
   activeListId: string;
   lang: Lang;
   onSelectList: (id: string) => void;
-  onOpenSidebar: () => void;
+  onBack: () => void;
+  onOpenReceipts: () => void;
   onApplyPrices: (listId: string, chainId: string) => Promise<void>;
 }
 
@@ -48,7 +49,8 @@ export function PriceCompareView({
   activeListId,
   lang,
   onSelectList,
-  onOpenSidebar,
+  onBack,
+  onOpenReceipts,
   onApplyPrices,
 }: PriceCompareViewProps) {
   const [data, setData] = useState<PriceComparisonResponse | null>(null);
@@ -82,11 +84,11 @@ export function PriceCompareView({
       <header className="addit-curved-header">
         <div className="addit-bar-top">
           <div className="addit-header-title-wrap">
-            <button type="button" className="addit-header-btn mobile-only" onClick={onOpenSidebar} aria-label={isHe ? 'תפריט' : 'Menu'}>
-              <Icon name="menu" size={22} />
+            <button type="button" className="addit-header-btn" onClick={onBack} aria-label={isHe ? 'חזרה' : 'Back'}>
+              <Icon name={isHe ? 'arrow-right' : 'arrow-left'} size={22} />
             </button>
             <div>
-              <h1 className="addit-header-title">{isHe ? 'השוואת מחירים בסופרים' : 'Supermarket Price Comparison'}</h1>
+              <h1 className="addit-header-title">{isHe ? 'מחירים' : 'Prices'}</h1>
               <div className="addit-header-sub">
                 <span>{isHe ? 'איפה הכי זול לקנות את הסל שלך היום' : 'Find the cheapest store for your list'}</span>
               </div>
@@ -94,6 +96,10 @@ export function PriceCompareView({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+            <button type="button" className="addit-header-pill" onClick={onOpenReceipts}>
+              <Icon name="receipt" size={15} />
+              <span>{isHe ? 'קבלות' : 'Receipts'}</span>
+            </button>
             <label className="addit-header-pill" style={{ cursor: 'pointer' }}>
               <Icon name="map-pin" size={15} />
               <select

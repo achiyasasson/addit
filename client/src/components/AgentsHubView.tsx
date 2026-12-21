@@ -5,14 +5,14 @@ import { Icon } from './Icons';
 
 interface AgentsHubViewProps {
   lang: Lang;
-  onOpenSidebar: () => void;
+  onBack: () => void;
   onOpenAiDrawer: () => void;
   onNotify: (msg: string) => void;
 }
 
 type GuideClient = 'muse' | 'claude' | 'chatgpt' | 'claude-code' | 'antigravity' | 'cursor' | 'windsurf' | 'vscode' | 'rest';
 
-export function AgentsHubView({ lang, onOpenSidebar, onOpenAiDrawer, onNotify }: AgentsHubViewProps) {
+export function AgentsHubView({ lang, onBack, onOpenAiDrawer, onNotify }: AgentsHubViewProps) {
   const [data, setData] = useState<AgentsOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [testing, setTesting] = useState(false);
@@ -204,8 +204,8 @@ export function AgentsHubView({ lang, onOpenSidebar, onOpenAiDrawer, onNotify }:
       <header className="addit-curved-header">
         <div className="addit-bar-top">
           <div className="addit-header-title-wrap">
-            <button type="button" className="addit-header-btn mobile-only" onClick={onOpenSidebar} aria-label={isHe ? 'תפריט' : 'Menu'}>
-              <Icon name="menu" size={22} />
+            <button type="button" className="addit-header-btn" onClick={onBack} aria-label={isHe ? 'חזרה' : 'Back'}>
+              <Icon name={isHe ? 'arrow-right' : 'arrow-left'} size={22} />
             </button>
             <div>
               <h1 className="addit-header-title">{isHe ? 'עוזרי AI וחיבור MCP' : 'AI Agents & MCP'}</h1>

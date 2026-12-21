@@ -1,7 +1,7 @@
 export type ListType = 'shopping' | 'tasks';
 export type ViewMode = 'rows' | 'tiles' | 'receipt';
 export type HeaderStyle = 'classic' | 'band' | 'bold' | 'cards';
-export type MainTab = 'lists' | 'prices' | 'receipts' | 'agents';
+export type MainTab = 'lists' | 'prices' | 'receipts' | 'agents' | 'categories' | 'catalog' | 'tips' | 'settings';
 export type Lang = 'he' | 'en';
 export type ThemeMode = 'light' | 'dark';
 

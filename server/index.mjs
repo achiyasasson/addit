@@ -17,6 +17,7 @@ import { BUILTIN_RECIPES, parseMultilineText } from './parser.mjs';
 import { createMcpHandler, MCP_TOOLS } from './mcp-handler.mjs';
 import { handleBuiltinAgentChat } from './builtin-agent.mjs';
 import { buildOpenApiSpec } from './openapi.mjs';
+import { createOAuthHandler, getPublicOrigin } from './oauth.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
@@ -82,7 +83,12 @@ export function createAddItServer({ dbPath } = {}) {
     onWebhook: (eventName, data) => void dispatchWebhooks(eventName, data),
   });
 
-  function readBody(req) {
+  const oauth = createOAuthHandler(db, repo, {
+    onApproved: ({ name }) =>
+      broadcast({ type: 'agent.oauth.approved', actor: name, actorType: 'agent', message: `העוזר ${name} חובר ל-AddIt בהצלחה!` }),
+  });
+
+  function readRawBody(req) {
     return new Promise((resolve, reject) => {
       let data = '';
       req.on('data', (chunk) => {
@@ -92,45 +98,51 @@ export function createAddItServer({ dbPath } = {}) {
           reject(new Error('Payload too large'));
         }
       });
-      req.on('end', () => {
-        if (!data.trim()) return resolve({});
-        try {
-          resolve(JSON.parse(data));
-        } catch {
-          reject(new Error('Invalid JSON body'));
-        }
-      });
+      req.on('end', () => resolve(data));
       req.on('error', reject);
     });
+  }
+
+  async function readBody(req) {
+    const data = await readRawBody(req);
+    if (!data.trim()) return {};
+    try {
+      return JSON.parse(data);
+    } catch {
+      throw new Error('Invalid JSON body');
+    }
   }
 
   function sendJson(res, status, data, extraHeaders = {}) {
     res.writeHead(status, {
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id, X-Actor-Name',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, X-Actor-Name',
+      'Access-Control-Expose-Headers': 'Mcp-Session-Id, WWW-Authenticate',
       'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
       ...extraHeaders,
     });
     res.end(JSON.stringify(data));
   }
 
-  function authenticateAgent(req) {
+  function authenticateAgent(req, origin) {
     const auth = req.headers.authorization || '';
     if (auth) {
       const tokenInfo = repo.verifyAgentToken(auth);
-      if (!tokenInfo) return { error: 'Invalid or revoked API token', status: 401 };
+      if (!tokenInfo) return { error: 'Invalid or revoked access token', status: 401 };
       return { tokenInfo };
     }
+    const isRemoteHttps = origin.startsWith('https://');
     const requireToken = repo.getSetting('mcp_require_token', 'false') === 'true';
-    if (requireToken) {
-      return { error: 'Missing Authorization: Bearer addit_sk_... header', status: 401 };
+    if (isRemoteHttps || requireToken) {
+      return { error: 'OAuth authentication required', status: 401 };
     }
     return { tokenInfo: null };
   }
 
   const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    const origin = getPublicOrigin(req);
+    const url = new URL(req.url, origin);
     const pathname = url.pathname;
     const method = req.method;
 
@@ -138,20 +150,62 @@ export function createAddItServer({ dbPath } = {}) {
     if (method === 'OPTIONS') {
       res.writeHead(204, {
         'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id, X-Actor-Name',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version, X-Actor-Name',
         'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
       });
       return res.end();
     }
 
     try {
+      // ---------- OAuth 2.1 Discovery & Endpoints (RFC 9728, RFC 8414, RFC 7591, PKCE) ----------
+      if (method === 'GET' && (pathname === '/.well-known/oauth-protected-resource' || pathname === '/.well-known/oauth-protected-resource/mcp')) {
+        return sendJson(res, 200, oauth.getProtectedResourceMetadata(origin));
+      }
+
+      if (method === 'GET' && (pathname === '/.well-known/oauth-authorization-server' || pathname === '/.well-known/openid-configuration')) {
+        return sendJson(res, 200, oauth.getAuthorizationServerMetadata(origin));
+      }
+
+      if (method === 'POST' && pathname === '/oauth/register') {
+        const body = await readBody(req);
+        const client = oauth.registerClient(body);
+        return sendJson(res, 201, client);
+      }
+
+      if (pathname === '/oauth/authorize') {
+        if (method === 'GET') {
+          const out = oauth.handleAuthorizeGet(url, origin);
+          res.writeHead(out.status, { 'Content-Type': out.contentType });
+          return res.end(out.body);
+        }
+        if (method === 'POST') {
+          const raw = await readRawBody(req);
+          const out = oauth.handleAuthorizePost(raw, req.headers['content-type'] || '', origin);
+          if (out.status === 302) {
+            res.writeHead(302, { Location: out.location });
+            return res.end();
+          }
+          res.writeHead(out.status, { 'Content-Type': out.contentType });
+          return res.end(out.body);
+        }
+      }
+
+      if (method === 'POST' && pathname === '/oauth/token') {
+        const raw = await readRawBody(req);
+        const out = oauth.handleTokenPost(raw, req.headers['content-type'] || '', req.headers.authorization || '');
+        return sendJson(res, out.status, out.json, { 'Cache-Control': 'no-store', Pragma: 'no-cache' });
+      }
+
+      if (method === 'POST' && pathname === '/oauth/revoke') {
+        return sendJson(res, 200, { revoked: true });
+      }
+
       // ---------- Health & OpenAPI ----------
       if (method === 'GET' && pathname === '/health') {
-        return sendJson(res, 200, { ok: true, service: 'addit-pro', sse_clients: sseClients.size, mcp_tools: MCP_TOOLS.length });
+        return sendJson(res, 200, { ok: true, service: 'addit-pro', sse_clients: sseClients.size, mcp_tools: MCP_TOOLS.length, oauth: true });
       }
 
       if (method === 'GET' && pathname === '/openapi.json') {
-        const origin = `http://${req.headers.host || `localhost:${PORT}`}`;
         return sendJson(res, 200, buildOpenApiSpec(origin));
       }
 
@@ -186,8 +240,12 @@ export function createAddItServer({ dbPath } = {}) {
 
       // ---------- Streamable HTTP MCP Server (/mcp) ----------
       if (pathname === '/mcp') {
+        const wwwAuthHeader = `Bearer realm="AddIt Pro", resource_metadata="${origin}/.well-known/oauth-protected-resource"`;
         if (method === 'GET') {
-          // Optional SSE stream per MCP Streamable HTTP spec
+          const authRes = authenticateAgent(req, origin);
+          if (authRes.error) {
+            return sendJson(res, 401, { error: 'unauthorized', error_description: authRes.error }, { 'WWW-Authenticate': wwwAuthHeader });
+          }
           res.writeHead(200, {
             'Content-Type': 'text/event-stream',
             'Cache-Control': 'no-cache',
@@ -205,13 +263,18 @@ export function createAddItServer({ dbPath } = {}) {
           return sendJson(res, 200, { ok: true, session_closed: true });
         }
         if (method === 'POST') {
-          const authRes = authenticateAgent(req);
+          const authRes = authenticateAgent(req, origin);
           if (authRes.error) {
-            return sendJson(res, authRes.status, {
-              jsonrpc: '2.0',
-              id: null,
-              error: { code: -32001, message: authRes.error },
-            });
+            return sendJson(
+              res,
+              authRes.status,
+              {
+                jsonrpc: '2.0',
+                id: null,
+                error: { code: -32001, message: authRes.error },
+              },
+              { 'WWW-Authenticate': wwwAuthHeader }
+            );
           }
           const body = await readBody(req);
           const sessionId = req.headers['mcp-session-id'] || crypto.randomUUID();
@@ -518,12 +581,14 @@ export function createAddItServer({ dbPath } = {}) {
 
         // ---------- AI Agents Hub APIs ----------
         if (method === 'GET' && pathname === '/api/v1/agents/overview') {
-          const origin = `http://${req.headers.host || `localhost:${PORT}`}`;
+          const publicOrigin = process.env.ADDIT_PUBLIC_URL || origin;
           return sendJson(res, 200, {
-            mcp_http_url: `${origin}/mcp`,
+            mcp_http_url: `${publicOrigin}/mcp`,
             mcp_stdio_command: `node ${path.resolve(__dirname, 'mcp-stdio.mjs')}`,
-            openapi_url: `${origin}/openapi.json`,
+            openapi_url: `${publicOrigin}/openapi.json`,
+            oauth_discovery_url: `${publicOrigin}/.well-known/oauth-authorization-server`,
             mcp_require_token: repo.getSetting('mcp_require_token', 'false') === 'true',
+            oauth_pin_enabled: Boolean(repo.getSetting('oauth_pin', '')),
             tools: MCP_TOOLS.map(({ name, scope, description }) => ({ name, scope, description })),
             tokens: repo.listAgentTokens(),
             pending_pairings: repo.listPendingPairingCodes(),
@@ -537,7 +602,13 @@ export function createAddItServer({ dbPath } = {}) {
           if (body.mcp_require_token !== undefined) {
             repo.setSetting('mcp_require_token', body.mcp_require_token ? 'true' : 'false');
           }
-          return sendJson(res, 200, { mcp_require_token: repo.getSetting('mcp_require_token', 'false') === 'true' });
+          if (body.oauth_pin !== undefined) {
+            repo.setSetting('oauth_pin', String(body.oauth_pin || '').trim());
+          }
+          return sendJson(res, 200, {
+            mcp_require_token: repo.getSetting('mcp_require_token', 'false') === 'true',
+            oauth_pin_enabled: Boolean(repo.getSetting('oauth_pin', '')),
+          });
         }
 
         if (method === 'POST' && pathname === '/api/v1/agents/tokens') {

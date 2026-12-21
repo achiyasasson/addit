@@ -19,6 +19,16 @@ import type {
 let currentActorName = 'אחיה';
 let staticMode = false;
 
+const DEFAULT_REMOTE_API = 'https://as12.tail161a3b.ts.net';
+
+function getApiBase() {
+  if (typeof window === 'undefined') return '';
+  const override = localStorage.getItem('addit.apiBase');
+  if (override) return override.replace(/\/$/, '');
+  if (window.location.hostname.endsWith('github.io')) return DEFAULT_REMOTE_API;
+  return '';
+}
+
 export function isStaticMode() {
   return staticMode;
 }
@@ -33,7 +43,7 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
     'X-Actor-Name': encodeURIComponent(currentActorName),
     ...(init.headers as Record<string, string> | undefined),
   };
-  const res = await fetch(path, { ...init, headers });
+  const res = await fetch(`${getApiBase()}${path}`, { ...init, headers });
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
     throw new Error('STATIC_HOST_NO_API');
@@ -312,7 +322,7 @@ export const api = {
 export function subscribeEvents(onEvent: (evt: { type: string; listId?: string; message?: string; actor?: string; actorType?: string; online?: number }) => void) {
   if (staticMode) return () => {};
   try {
-    const es = new EventSource('/api/events');
+    const es = new EventSource(`${getApiBase()}/api/events`);
     es.addEventListener('sync', (e) => {
       try {
         onEvent(JSON.parse((e as MessageEvent).data));

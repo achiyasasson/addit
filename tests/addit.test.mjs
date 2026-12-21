@@ -163,6 +163,115 @@ test('Full REST API, Sharing, Undo, Price Comparison, MCP Streamable HTTP & Pair
   }
 });
 
+test('Full OAuth 2.1 + PKCE + Dynamic Registration flow (Meta Muse / Claude / ChatGPT)', async () => {
+  const { server } = createAddItServer({ dbPath: ':memory:' });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+  const httpsHeaders = { 'X-Forwarded-Proto': 'https', 'X-Forwarded-Host': 'addit.example.ts.net' };
+
+  try {
+    // 1. Unauthenticated HTTPS request to /mcp returns 401 + WWW-Authenticate resource_metadata
+    const unauth = await fetch(`${base}/mcp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...httpsHeaders },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
+    });
+    assert.equal(unauth.status, 401);
+    const wwwAuth = unauth.headers.get('www-authenticate') || '';
+    assert.ok(wwwAuth.includes('resource_metadata="https://addit.example.ts.net/.well-known/oauth-protected-resource"'));
+
+    // 2. Protected Resource Metadata (RFC 9728) & Authorization Server Metadata (RFC 8414)
+    const prm = await fetch(`${base}/.well-known/oauth-protected-resource`, { headers: httpsHeaders }).then((r) => r.json());
+    assert.equal(prm.resource, 'https://addit.example.ts.net/mcp');
+    assert.deepEqual(prm.authorization_servers, ['https://addit.example.ts.net']);
+
+    const asm = await fetch(`${base}/.well-known/oauth-authorization-server`, { headers: httpsHeaders }).then((r) => r.json());
+    assert.equal(asm.registration_endpoint, 'https://addit.example.ts.net/oauth/register');
+    assert.ok(asm.code_challenge_methods_supported.includes('S256'));
+
+    // 3. Dynamic Client Registration (RFC 7591) — as performed by Meta Muse / Claude / ChatGPT
+    const reg = await fetch(`${base}/oauth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_name: 'Meta Muse',
+        redirect_uris: ['https://muse.meta.ai/oauth/callback'],
+        token_endpoint_auth_method: 'none',
+      }),
+    }).then((r) => r.json());
+    assert.ok(reg.client_id.startsWith('addit_cli_'));
+
+    // 4. PKCE S256 Consent & Authorization Code
+    const { createHash } = await import('node:crypto');
+    const codeVerifier = 'super_secret_pkce_verifier_for_muse_1234567890';
+    const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
+
+    const authGet = await fetch(
+      `${base}/oauth/authorize?client_id=${reg.client_id}&redirect_uri=${encodeURIComponent('https://muse.meta.ai/oauth/callback')}&state=xyz&code_challenge=${codeChallenge}&code_challenge_method=S256&response_type=code`
+    );
+    assert.equal(authGet.status, 200);
+    const html = await authGet.text();
+    assert.ok(html.includes('Meta Muse'));
+
+    const authPost = await fetch(`${base}/oauth/authorize`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: reg.client_id,
+        client_name: 'Meta Muse',
+        redirect_uri: 'https://muse.meta.ai/oauth/callback',
+        state: 'xyz',
+        scope: 'read write',
+        code_challenge: codeChallenge,
+        code_challenge_method: 'S256',
+        decision: 'approve',
+      }),
+    });
+    assert.equal(authPost.status, 302);
+    const redirUrl = new URL(authPost.headers.get('location'));
+    assert.equal(redirUrl.searchParams.get('state'), 'xyz');
+    const authCode = redirUrl.searchParams.get('code');
+    assert.ok(authCode);
+
+    // 5. Exchange code + PKCE verifier at /oauth/token
+    const tokRes = await fetch(`${base}/oauth/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code: authCode,
+        redirect_uri: 'https://muse.meta.ai/oauth/callback',
+        client_id: reg.client_id,
+        code_verifier: codeVerifier,
+      }),
+    }).then((r) => r.json());
+    assert.ok(tokRes.access_token.startsWith('addit_sk_'));
+    assert.ok(tokRes.refresh_token.startsWith('addit_rt_'));
+
+    // 6. Call /mcp over HTTPS using issued OAuth Bearer token!
+    const mcpRes = await fetch(`${base}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokRes.access_token}`,
+        ...httpsHeaders,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 7,
+        method: 'tools/call',
+        params: { name: 'add_items', arguments: { items: ['2 ק״ג תותים'] } },
+      }),
+    }).then((r) => r.json());
+    assert.equal(mcpRes.result.isError, false);
+    assert.equal(mcpRes.result.structuredContent.added_count, 1);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('Local Stdio MCP Server responds to JSON-RPC initialize & tools/list', async () => {
   const stdioPath = path.resolve(__dirname, '..', 'server', 'mcp-stdio.mjs');
   const child = spawn(process.execPath, [stdioPath], {

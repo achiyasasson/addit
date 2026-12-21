@@ -10,7 +10,7 @@ interface AgentsHubViewProps {
   onNotify: (msg: string) => void;
 }
 
-type GuideClient = 'antigravity' | 'claude' | 'claude-code' | 'chatgpt' | 'cursor' | 'windsurf' | 'vscode' | 'rest';
+type GuideClient = 'muse' | 'claude' | 'chatgpt' | 'claude-code' | 'antigravity' | 'cursor' | 'windsurf' | 'vscode' | 'rest';
 
 export function AgentsHubView({ lang, onOpenSidebar, onOpenAiDrawer, onNotify }: AgentsHubViewProps) {
   const [data, setData] = useState<AgentsOverview | null>(null);
@@ -20,7 +20,7 @@ export function AgentsHubView({ lang, onOpenSidebar, onOpenAiDrawer, onNotify }:
 
   // Token creation
   const [tokenName, setTokenName] = useState('');
-  const [tokenClientType, setTokenClientType] = useState('claude');
+  const [tokenClientType, setTokenClientType] = useState('muse');
   const [tokenScope, setTokenScope] = useState<'rw' | 'ro'>('rw');
   const [newlyCreatedToken, setNewlyCreatedToken] = useState<AgentToken | null>(null);
 
@@ -32,8 +32,8 @@ export function AgentsHubView({ lang, onOpenSidebar, onOpenAiDrawer, onNotify }:
   const [whName, setWhName] = useState('');
   const [whUrl, setWhUrl] = useState('');
 
-  // Setup guide selector
-  const [guideTab, setGuideTab] = useState<GuideClient>('antigravity');
+  // Setup guide selector — default directly to Muse (Meta AI)!
+  const [guideTab, setGuideTab] = useState<GuideClient>('muse');
 
   const isHe = lang === 'he';
 
@@ -120,125 +120,82 @@ export function AgentsHubView({ lang, onOpenSidebar, onOpenAiDrawer, onNotify }:
     await load();
   }
 
-  const mcpUrl = data?.mcp_http_url || 'http://localhost:3456/mcp';
+  const mcpUrl = data?.mcp_http_url || 'https://as12.tail161a3b.ts.net/mcp';
   const stdioCmd = data?.mcp_stdio_command || 'node server/mcp-stdio.mjs';
-  const openApiUrl = data?.openapi_url || 'http://localhost:3456/openapi.json';
+  const openApiUrl = data?.openapi_url || 'https://as12.tail161a3b.ts.net/openapi.json';
   const sampleToken = newlyCreatedToken?.token || 'addit_sk_YOUR_TOKEN';
+  const musePrompt = `Create a custom connector named AddIt. Transport: remote streamable HTTP. Server URL: ${mcpUrl}. Auth: OAuth.`;
 
   const guideSnippets: Record<GuideClient, { title: string; where: string; steps: string[]; code: string }> = {
-    antigravity: {
-      title: 'Antigravity',
-      where: 'mcp_config.json (HTTP או Stdio מקומי)',
+    muse: {
+      title: 'Muse (Meta AI)',
+      where: isHe ? 'העוזר של Meta — מוסיפים מחבר ישירות מתוך הצ׳אט' : "Meta's Muse — add connector directly from chat",
       steps: [
-        isHe ? 'הוסיפו את השרת לקובץ mcp_config.json (Streamable HTTP או Local Stdio):' : 'Add this server to mcp_config.json:',
-        isHe ? 'רעננו את שרתי ה-MCP — כל 17 הכלים של AddIt יהיו זמינים מיד לסוכן!' : 'Refresh MCP servers to enable all 17 AddIt tools immediately.',
+        isHe ? 'ב-Muse אין כפתור להוספת מחבר. העתיקו את הבקשה שלמטה ושלחו אותה ל-Muse בצ׳אט.' : 'Copy the prompt below and send it to Muse in chat.',
+        isHe ? 'פתחו את קישור ההתחברות ש-Muse מציג ולחצו "אשר חיבור" במסך האישור של AddIt.' : 'Open the sign-in link Muse shows and click Approve in AddIt.',
+        isHe ? 'מעכשיו אפשר לבקש מ-Muse להוסיף מוצרים, להפוך מתכון לרשימת קניות או להשוות מחירים!' : 'Now ask Muse to add items, turn recipes into lists, or compare prices!',
       ],
-      code: JSON.stringify(
-        {
-          mcpServers: {
-            addit: {
-              serverUrl: mcpUrl,
-              headers: { Authorization: `Bearer ${sampleToken}` },
-            },
-          },
-        },
-        null,
-        2
-      ),
+      code: musePrompt,
     },
     claude: {
-      title: 'Claude / Claude Desktop',
-      where: 'Customize → Connectors או claude_desktop_config.json',
+      title: 'Claude',
+      where: isHe ? 'claude.ai, אפליקציית המחשב ואפליקציות הטלפון של Claude' : 'claude.ai, Claude desktop & mobile apps',
       steps: [
-        isHe ? 'ב-claude.ai: פתחו Customize ← Connectors ← Add custom connector והדביקו את כתובת ה-MCP.' : 'In claude.ai: Customize -> Connectors -> Add custom connector.',
-        isHe ? 'או ב-Claude Desktop מקומי (חיבור Stdio ישיר, ללא אינטרנט):' : 'Or in Claude Desktop via local stdio:',
+        isHe ? 'ב-claude.ai או באפליקציית Claude למחשב, פתחו Customize ← Connectors (או Settings ← Connectors).' : 'In claude.ai, open Customize -> Connectors.',
+        isHe ? `בחרו Add custom connector. שם: AddIt. כתובת: ${mcpUrl}` : `Click Add custom connector. Name: AddIt. URL: ${mcpUrl}`,
+        isHe ? 'בחרו Connect ולחצו "אשר חיבור". מעכשיו AddIt עובד גם באפליקציית Claude בטלפון!' : 'Click Connect and approve OAuth access.',
       ],
-      code: JSON.stringify(
-        {
-          mcpServers: {
-            addit: {
-              command: 'node',
-              args: [stdioCmd.replace(/^node\s+/, '')],
-            },
-          },
-        },
-        null,
-        2
-      ),
-    },
-    'claude-code': {
-      title: 'Claude Code (CLI)',
-      where: 'טרמינל',
-      steps: [
-        isHe ? 'הריצו את הפקודה בטרמינל (חיבור Streamable HTTP מיידי):' : 'Run in terminal:',
-      ],
-      code: `claude mcp add --transport http addit ${mcpUrl} --header "Authorization: Bearer ${sampleToken}"`,
+      code: `Name: AddIt\nRemote MCP Server URL: ${mcpUrl}\nAuth: OAuth 2.1 (Automatic Discovery)`,
     },
     chatgpt: {
-      title: 'ChatGPT (MCP / Actions)',
-      where: 'Settings → Apps → Developer mode / Custom GPT Actions',
+      title: 'ChatGPT',
+      where: isHe ? 'chatgpt.com — Settings ← Apps ← Developer mode' : 'chatgpt.com — Developer mode / Apps',
       steps: [
-        isHe ? 'הפעילו Developer Mode ב-ChatGPT, בחרו Create app והזינו את כתובת ה-MCP.' : 'Enable Developer mode -> Create app with the MCP URL.',
-        isHe ? 'לחלופין, ב-Custom GPT Actions ייבאו ישירות את קובץ ה-OpenAPI:' : 'Or import OpenAPI 3.1 directly in GPT Actions:',
+        isHe ? 'היכנסו ל-Settings ← Apps ← Advanced settings והפעילו Developer mode.' : 'Go to Settings -> Apps -> Advanced settings and enable Developer mode.',
+        isHe ? `בחרו Create app. שם: AddIt. כתובת: ${mcpUrl}. אימות: OAuth.` : `Select Create app. Name: AddIt. URL: ${mcpUrl}. Auth: OAuth.`,
+        isHe ? 'לחצו "אשר חיבור" ואחר כך בקשו מ-ChatGPT להשתמש ב-AddIt בשיחה.' : 'Approve access and ask ChatGPT to use AddIt in chat.',
       ],
-      code: `MCP URL: ${mcpUrl}\nOpenAPI 3.1 Spec: ${openApiUrl}\nHeader: Authorization: Bearer ${sampleToken}`,
+      code: `MCP Server URL: ${mcpUrl}\nAuth: OAuth\nOpenAPI 3.1 Spec: ${openApiUrl}`,
+    },
+    'claude-code': {
+      title: 'Claude Code',
+      where: isHe ? 'טרמינל (CLI)' : 'Terminal CLI',
+      steps: [
+        isHe ? 'הריצו את הפקודה בטרמינל ואז הקלידו /mcp ובחרו addit להתחברות OAuth:' : 'Run in terminal, then run /mcp to authenticate:',
+      ],
+      code: `claude mcp add --transport http addit ${mcpUrl}`,
+    },
+    antigravity: {
+      title: 'Antigravity',
+      where: 'mcp_config.json (Streamable HTTP + OAuth)',
+      steps: [
+        isHe ? 'הוסיפו את השרת לקובץ mcp_config.json:' : 'Add to mcp_config.json:',
+      ],
+      code: JSON.stringify({ mcpServers: { addit: { serverUrl: mcpUrl } } }, null, 2),
     },
     cursor: {
       title: 'Cursor',
       where: 'Cursor Settings → MCP (mcp.json)',
-      steps: [isHe ? 'הוסיפו תחת mcpServers בקובץ mcp.json:' : 'Add under mcpServers in mcp.json:'],
-      code: JSON.stringify(
-        {
-          mcpServers: {
-            addit: {
-              url: mcpUrl,
-              headers: { Authorization: `Bearer ${sampleToken}` },
-            },
-          },
-        },
-        null,
-        2
-      ),
+      steps: [isHe ? 'הוסיפו תחת mcpServers בקובץ mcp.json ואז לחצו Connect:' : 'Add under mcpServers in mcp.json and click Connect:'],
+      code: JSON.stringify({ mcpServers: { addit: { url: mcpUrl } } }, null, 2),
     },
     windsurf: {
       title: 'Windsurf',
       where: 'Cascade → MCP servers (mcp_config.json)',
       steps: [isHe ? 'הוסיפו תחת mcpServers בקובץ mcp_config.json:' : 'Add under mcpServers in mcp_config.json:'],
-      code: JSON.stringify(
-        {
-          mcpServers: {
-            addit: {
-              serverUrl: mcpUrl,
-            },
-          },
-        },
-        null,
-        2
-      ),
+      code: JSON.stringify({ mcpServers: { addit: { serverUrl: mcpUrl } } }, null, 2),
     },
     vscode: {
-      title: 'VS Code (GitHub Copilot)',
+      title: 'VS Code (Copilot)',
       where: 'Command Palette → MCP: Add Server → HTTP',
       steps: [isHe ? 'הוסיפו ל-.vscode/mcp.json או דרך Command Palette:' : 'Add to .vscode/mcp.json:'],
-      code: JSON.stringify(
-        {
-          servers: {
-            addit: {
-              type: 'http',
-              url: mcpUrl,
-              headers: { Authorization: `Bearer ${sampleToken}` },
-            },
-          },
-        },
-        null,
-        2
-      ),
+      code: JSON.stringify({ servers: { addit: { type: 'http', url: mcpUrl } } }, null, 2),
     },
     rest: {
-      title: 'REST API / Python / n8n / curl',
-      where: 'כל סוכן, סקריפט או אוטומציה',
-      steps: [isHe ? 'דוגמה להוספת מוצרים חכמה ישירות מכל סוכן AI או סקריפט:' : 'Example REST & MCP curl calls:'],
-      code: `# הוספת פריטים עם זיהוי כמויות ומחלקות אוטומטי:\ncurl -X POST ${mcpUrl.replace('/mcp', '/api/v1/lists/lst_weekly/items')} \\\n  -H "Authorization: Bearer ${sampleToken}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"text": "2 ק״ג עגבניות\\n3 חלב 3%\\nחבילה פסטה"}'\n\n# קריאת MCP JSON-RPC 2.0 ישירה:\ncurl -X POST ${mcpUrl} \\\n  -H "Content-Type: application/json" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"compare_supermarket_prices","arguments":{}}}'`,
+      title: 'REST / curl / n8n',
+      where: isHe ? 'כל סוכן, סקריפט או אוטומציה' : 'Any agent, script, or automation',
+      steps: [isHe ? 'דוגמה להוספת מוצרים ישירות דרך ה-REST API:' : 'Direct REST API example:'],
+      code: `curl -X POST ${mcpUrl.replace('/mcp', '/api/v1/lists/lst_weekly/items')} \\\n  -H "Authorization: Bearer ${sampleToken}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"text": "2 ק״ג עגבניות\\n3 חלב 3%"}'`,
     },
   };
 

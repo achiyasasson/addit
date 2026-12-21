@@ -120,9 +120,9 @@ export function AgentsHubView({ lang, onOpenSidebar, onOpenAiDrawer, onNotify }:
     await load();
   }
 
-  const mcpUrl = data?.mcp_http_url || 'https://as12.tail161a3b.ts.net/mcp';
-  const stdioCmd = data?.mcp_stdio_command || 'node server/mcp-stdio.mjs';
-  const openApiUrl = data?.openapi_url || 'https://as12.tail161a3b.ts.net/openapi.json';
+  const mcpUrl = data?.mcp_http_url || 'https://addit-pro.addit-pro.workers.dev/mcp';
+  const stdioCmd = data?.mcp_stdio_command || 'npx -y mcp-remote https://addit-pro.addit-pro.workers.dev/mcp';
+  const openApiUrl = data?.openapi_url || 'https://addit-pro.addit-pro.workers.dev/openapi.json';
   const sampleToken = newlyCreatedToken?.token || 'addit_sk_YOUR_TOKEN';
   const musePrompt = `Create a custom connector named AddIt. Transport: remote streamable HTTP. Server URL: ${mcpUrl}. Auth: OAuth.`;
 

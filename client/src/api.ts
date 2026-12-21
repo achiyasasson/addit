@@ -19,7 +19,7 @@ import type {
 let currentActorName = 'אחיה';
 let staticMode = false;
 
-const DEFAULT_REMOTE_API = 'https://as12.tail161a3b.ts.net';
+const DEFAULT_REMOTE_API = 'https://addit-pro.addit-pro.workers.dev';
 const SESSION_KEY = 'addit.sessionToken';
 
 export function getSessionToken(): string {

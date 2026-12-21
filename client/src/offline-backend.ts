@@ -515,9 +515,9 @@ export const standaloneApi = {
   getAgentsOverview(): AgentsOverview {
     const store = loadStore();
     return {
-      mcp_http_url: 'https://as12.tail161a3b.ts.net/mcp',
-      mcp_stdio_command: 'node server/mcp-stdio.mjs',
-      openapi_url: 'https://as12.tail161a3b.ts.net/openapi.json',
+      mcp_http_url: 'https://addit-pro.addit-pro.workers.dev/mcp',
+      mcp_stdio_command: 'npx -y mcp-remote https://addit-pro.addit-pro.workers.dev/mcp',
+      openapi_url: 'https://addit-pro.addit-pro.workers.dev/openapi.json',
       mcp_require_token: false,
       tools: [
         { name: 'list_lists', scope: 'read', description: 'List all shared shopping and task lists' },

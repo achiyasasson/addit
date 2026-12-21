@@ -470,6 +470,9 @@ export function createAddItServer({ dbPath } = {}) {
         if (listMatch) {
           const listId = decodeURIComponent(listMatch[1]);
           const sub = listMatch[2] || '';
+          if (scopedUserId && !repo.isListMember(listId, scopedUserId)) {
+            return sendJson(res, 403, { error: 'אין הרשאה לגשת לרשימה זו' });
+          }
 
           if (!sub && method === 'GET') {
             const list = repo.getListById(listId);
@@ -658,7 +661,7 @@ export function createAddItServer({ dbPath } = {}) {
             tokens: repo.listAgentTokens(scopedUserId),
             pending_pairings: repo.listPendingPairingCodes(),
             webhooks: repo.listWebhooks(),
-            audit_log: repo.getAgentAuditLog(40),
+            audit_log: repo.getAgentAuditLog(40, scopedUserId),
           });
         }
 

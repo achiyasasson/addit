@@ -202,7 +202,7 @@ test('Full OAuth 2.1 + PKCE + Dynamic Registration flow (Meta Muse / Claude / Ch
     }).then((r) => r.json());
     assert.ok(reg.client_id.startsWith('addit_cli_'));
 
-    // 4. PKCE S256 Consent & Authorization Code
+    // 4. PKCE S256 Consent — verify unauthenticated blank submit is blocked, then register/login as User A & User B!
     const { createHash } = await import('node:crypto');
     const codeVerifier = 'super_secret_pkce_verifier_for_muse_1234567890';
     const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
@@ -214,7 +214,8 @@ test('Full OAuth 2.1 + PKCE + Dynamic Registration flow (Meta Muse / Claude / Ch
     const html = await authGet.text();
     assert.ok(html.includes('Meta Muse'));
 
-    const authPost = await fetch(`${base}/oauth/authorize`, {
+    // Blank credentials MUST NOT grant access
+    const blankPost = await fetch(`${base}/oauth/authorize`, {
       method: 'POST',
       redirect: 'manual',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -229,8 +230,29 @@ test('Full OAuth 2.1 + PKCE + Dynamic Registration flow (Meta Muse / Claude / Ch
         decision: 'approve',
       }),
     });
-    assert.equal(authPost.status, 302);
-    const redirUrl = new URL(authPost.headers.get('location'));
+    assert.equal(blankPost.status, 200); // Re-renders form with error, no redirect!
+
+    // User A signs up directly on OAuth consent page and connects her Muse!
+    const authPostA = await fetch(`${base}/oauth/authorize`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id: reg.client_id,
+        client_name: 'Meta Muse',
+        redirect_uri: 'https://muse.meta.ai/oauth/callback',
+        state: 'xyz',
+        scope: 'read write',
+        code_challenge: codeChallenge,
+        code_challenge_method: 'S256',
+        email: 'userA@example.com',
+        password: 'passwordA',
+        create_account: '1',
+        decision: 'approve',
+      }),
+    });
+    assert.equal(authPostA.status, 302);
+    const redirUrl = new URL(authPostA.headers.get('location'));
     assert.equal(redirUrl.searchParams.get('state'), 'xyz');
     const authCode = redirUrl.searchParams.get('code');
     assert.ok(authCode);
@@ -250,8 +272,8 @@ test('Full OAuth 2.1 + PKCE + Dynamic Registration flow (Meta Muse / Claude / Ch
     assert.ok(tokRes.access_token.startsWith('addit_sk_'));
     assert.ok(tokRes.refresh_token.startsWith('addit_rt_'));
 
-    // 6. Call /mcp over HTTPS using issued OAuth Bearer token!
-    const mcpRes = await fetch(`${base}/mcp`, {
+    // 6. User A's Muse calls /mcp over HTTPS -> adds item to User A's own list!
+    const mcpResA = await fetch(`${base}/mcp`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -265,8 +287,26 @@ test('Full OAuth 2.1 + PKCE + Dynamic Registration flow (Meta Muse / Claude / Ch
         params: { name: 'add_items', arguments: { items: ['2 ק״ג תותים'] } },
       }),
     }).then((r) => r.json());
-    assert.equal(mcpRes.result.isError, false);
-    assert.equal(mcpRes.result.structuredContent.added_count, 1);
+    assert.equal(mcpResA.result.isError, false);
+    const userAListId = mcpResA.result.structuredContent.list_id;
+    assert.notEqual(userAListId, 'lst_weekly'); // Isolated from seeded owner list!
+
+    // 7. User A's Muse tries to read seeded lst_weekly -> strictly denied!
+    const forbiddenRead = await fetch(`${base}/mcp`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${tokRes.access_token}`,
+        ...httpsHeaders,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 8,
+        method: 'tools/call',
+        params: { name: 'get_list', arguments: { list_id: 'lst_weekly' } },
+      }),
+    }).then((r) => r.json());
+    assert.equal(forbiddenRead.result.isError, true);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

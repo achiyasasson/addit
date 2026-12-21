@@ -262,13 +262,17 @@ export function createOAuthHandler(db, repo, { auth = null, onApproved = () => {
              </div>`
           : `<div style="display:flex;flex-direction:column;gap:10px;">
                <div>
-                 <label class="field-lbl">מייל של חשבון AddIt (השאר ריק לחשבון ברירת המחדל)</label>
-                 <input class="input" type="email" name="email" dir="ltr" placeholder="name@example.com" />
+                 <label class="field-lbl">כתובת מייל של חשבון AddIt שלך</label>
+                 <input class="input" type="email" name="email" dir="ltr" placeholder="name@gmail.com" required autofocus />
                </div>
                <div>
                  <label class="field-lbl">סיסמה</label>
-                 <input class="input" type="password" name="password" dir="ltr" placeholder="••••••" />
+                 <input class="input" type="password" name="password" dir="ltr" placeholder="לפחות 6 תווים" minlength="6" required />
                </div>
+               <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#545E64;cursor:pointer;">
+                 <input type="checkbox" name="create_account" value="1" />
+                 <span>אין לי עדיין חשבון — צור לי חשבון חדש עם המייל הזה</span>
+               </label>
              </div>`
       }
 
@@ -350,6 +354,7 @@ export function createOAuthHandler(db, repo, { auth = null, onApproved = () => {
       pin = '',
       email = '',
       password = '',
+      create_account = '',
     } = data;
 
     if (!redirect_uri) {
@@ -364,13 +369,35 @@ export function createOAuthHandler(db, repo, { auth = null, onApproved = () => {
       return { status: 302, location: target.toString() };
     }
 
-    let resolvedUserId = signedInUser?.id || 'usr_owner';
+    // Strict per-user OAuth: must either have an active browser session OR sign in / register with email + password!
+    let resolvedUserId = signedInUser?.id || null;
     let sessionCookieToken = null;
-    if (!signedInUser && email && auth) {
+    if (!resolvedUserId && auth) {
+      if (!email || !password) {
+        return {
+          status: 200,
+          contentType: 'text/html; charset=utf-8',
+          body: renderConsentHtml({
+            clientId: client_id,
+            clientName: client_name,
+            redirectUri: redirect_uri,
+            state,
+            scope,
+            resource,
+            codeChallenge: code_challenge,
+            codeChallengeMethod: code_challenge_method,
+            origin,
+            signedInUser: null,
+            errorMsg: 'יש להתחבר עם המייל והסיסמה שלך כדי לחבר את העוזר לחשבון האישי שלך.',
+          }),
+        };
+      }
       try {
-        const logged = auth.login({ email, password });
-        resolvedUserId = logged.user.id;
-        sessionCookieToken = logged.session_token;
+        const result = create_account === '1'
+          ? auth.register({ email, password })
+          : auth.login({ email, password });
+        resolvedUserId = result.user.id;
+        sessionCookieToken = result.session_token;
       } catch (err) {
         return {
           status: 200,
@@ -391,6 +418,7 @@ export function createOAuthHandler(db, repo, { auth = null, onApproved = () => {
         };
       }
     }
+    if (!resolvedUserId) resolvedUserId = 'usr_owner';
 
     const savedPin = repo.getSetting('oauth_pin', '');
     if (savedPin && String(pin).trim() !== savedPin) {

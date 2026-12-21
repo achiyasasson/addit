@@ -427,7 +427,7 @@ export function createMcpHandler(repo, { onMutate = () => {}, onWebhook = () => 
         }
 
         case 'add_recipe_to_list': {
-          const lst = resolveList(args.list_id, ctx.tokenInfo);
+          const lst = resolveList(args.list_id, ctx.tokenInfo, ownerUserId);
           const permW = checkScope(ctx.tokenInfo, 'write', lst.id);
           if (!permW.ok) throw new Error(permW.error);
           const mult = Number(args.servings_multiplier) > 0 ? Number(args.servings_multiplier) : 1;
@@ -474,7 +474,7 @@ export function createMcpHandler(repo, { onMutate = () => {}, onWebhook = () => 
         case 'update_item': {
           let targetId = args.item_id;
           if (!targetId && args.item_name) {
-            const lst = resolveList(args.list_id, ctx.tokenInfo);
+            const lst = resolveList(args.list_id, ctx.tokenInfo, ownerUserId);
             const full = repo.getListById(lst.id);
             const needle = args.item_name.trim().toLowerCase();
             const found = full.items.find((i) => i.name.toLowerCase() === needle) ||
@@ -483,6 +483,12 @@ export function createMcpHandler(repo, { onMutate = () => {}, onWebhook = () => 
             targetId = found.id;
           }
           if (!targetId) throw new Error('נדרש item_id או item_name');
+          if (ownerUserId) {
+            const checkRow = repo.db.prepare('SELECT list_id FROM items WHERE id = ?').get(targetId);
+            if (!checkRow || !repo.isListMember(checkRow.list_id, ownerUserId)) {
+              throw new Error('אין הרשאה לערוך פריט זה');
+            }
+          }
           const { item_id, item_name, list_id, ...patch } = args;
           const updated = repo.updateItem(targetId, patch, actor);
           if (!updated) throw new Error(`פריט "${targetId}" לא נמצא`);
@@ -493,7 +499,7 @@ export function createMcpHandler(repo, { onMutate = () => {}, onWebhook = () => 
         }
 
         case 'toggle_items': {
-          const lst = resolveList(args.list_id, ctx.tokenInfo);
+          const lst = resolveList(args.list_id, ctx.tokenInfo, ownerUserId);
           const permW = checkScope(ctx.tokenInfo, 'write', lst.id);
           if (!permW.ok) throw new Error(permW.error);
           const full = repo.getListById(lst.id);
@@ -526,7 +532,7 @@ export function createMcpHandler(repo, { onMutate = () => {}, onWebhook = () => 
         }
 
         case 'remove_items': {
-          const lst = resolveList(args.list_id, ctx.tokenInfo);
+          const lst = resolveList(args.list_id, ctx.tokenInfo, ownerUserId);
           const permW = checkScope(ctx.tokenInfo, 'write', lst.id);
           if (!permW.ok) throw new Error(permW.error);
           const full = repo.getListById(lst.id);
@@ -549,7 +555,7 @@ export function createMcpHandler(repo, { onMutate = () => {}, onWebhook = () => 
         }
 
         case 'clear_cart': {
-          const lst = resolveList(args.list_id, ctx.tokenInfo);
+          const lst = resolveList(args.list_id, ctx.tokenInfo, ownerUserId);
           const permW = checkScope(ctx.tokenInfo, 'write', lst.id);
           if (!permW.ok) throw new Error(permW.error);
           const cleared = repo.clearCart(lst.id, actor);
@@ -561,7 +567,7 @@ export function createMcpHandler(repo, { onMutate = () => {}, onWebhook = () => 
         }
 
         case 'return_cart_to_list': {
-          const lst = resolveList(args.list_id, ctx.tokenInfo);
+          const lst = resolveList(args.list_id, ctx.tokenInfo, ownerUserId);
           const permW = checkScope(ctx.tokenInfo, 'write', lst.id);
           if (!permW.ok) throw new Error(permW.error);
           const res = repo.returnCartToList(lst.id, actor);
@@ -572,7 +578,7 @@ export function createMcpHandler(repo, { onMutate = () => {}, onWebhook = () => 
         }
 
         case 'compare_supermarket_prices': {
-          const lst = resolveList(args.list_id, ctx.tokenInfo);
+          const lst = resolveList(args.list_id, ctx.tokenInfo, ownerUserId);
           const full = repo.getListById(lst.id);
           const comparison = compareBasketPrices(full.items);
           result = { list_id: full.id, list_name: full.name, ...comparison };
@@ -584,7 +590,7 @@ export function createMcpHandler(repo, { onMutate = () => {}, onWebhook = () => 
 
         case 'search_catalog_and_lists': {
           const catalogHits = searchCatalog(args.query, 8);
-          const listHits = repo.searchAllItems(args.query);
+          const listHits = repo.searchAllItems(args.query, ownerUserId);
           result = { query: args.query, catalog_matches: catalogHits, list_matches: listHits };
           summary = `${catalogHits.length} catalog + ${listHits.length} list matches`;
           break;
@@ -606,8 +612,8 @@ export function createMcpHandler(repo, { onMutate = () => {}, onWebhook = () => 
         }
 
         case 'get_activity_history': {
-          const lst = args.list_id ? resolveList(args.list_id, ctx.tokenInfo) : null;
-          const activity = repo.getActivity(lst?.id || null, Number(args.limit) || 25);
+          const lst = resolveList(args.list_id, ctx.tokenInfo, ownerUserId);
+          const activity = repo.getActivity(lst.id, Number(args.limit) || 25);
           result = { activity };
           summary = `${activity.length} activity entries`;
           break;

@@ -503,6 +503,12 @@ export function createRepo(db) {
     };
   }
 
+  function isListMember(listId, userId) {
+    if (!userId) return true;
+    const row = db.prepare('SELECT 1 FROM list_members WHERE list_id = ? AND user_id = ?').get(listId, userId);
+    return Boolean(row);
+  }
+
   function findListByNameOrId(idOrName, userId = null) {
     if (!idOrName) {
       if (userId) {
@@ -517,7 +523,15 @@ export function createRepo(db) {
       }
       return db.prepare('SELECT * FROM lists ORDER BY sort_order ASC LIMIT 1').get();
     }
-    const byId = db.prepare('SELECT * FROM lists WHERE id = ?').get(idOrName);
+    const byId = userId
+      ? db
+          .prepare(`
+            SELECT l.* FROM lists l
+            JOIN list_members lm ON lm.list_id = l.id
+            WHERE l.id = ? AND lm.user_id = ?
+          `)
+          .get(idOrName, userId)
+      : db.prepare('SELECT * FROM lists WHERE id = ?').get(idOrName);
     if (byId) return byId;
     const lower = String(idOrName).trim().toLowerCase();
     const all = userId
@@ -883,16 +897,27 @@ export function createRepo(db) {
     `).all(limit);
   }
 
-  function searchAllItems(query) {
+  function searchAllItems(query, userId = null) {
     const q = `%${String(query || '').trim()}%`;
-    return db.prepare(`
-      SELECT i.*, l.name as list_name, l.type as list_type
-      FROM items i
-      JOIN lists l ON l.id = i.list_id
-      WHERE i.name LIKE ? OR i.notes LIKE ? OR i.tags_json LIKE ?
-      ORDER BY i.checked ASC, i.updated_at DESC
-      LIMIT 40
-    `).all(q, q, q).map((r) => ({ ...hydrateItem(r), list_name: r.list_name, list_type: r.list_type }));
+    const rows = userId
+      ? db.prepare(`
+          SELECT i.*, l.name as list_name, l.type as list_type
+          FROM items i
+          JOIN lists l ON l.id = i.list_id
+          JOIN list_members lm ON lm.list_id = l.id AND lm.user_id = ?
+          WHERE i.name LIKE ? OR i.notes LIKE ? OR i.tags_json LIKE ?
+          ORDER BY i.checked ASC, i.updated_at DESC
+          LIMIT 40
+        `).all(userId, q, q, q)
+      : db.prepare(`
+          SELECT i.*, l.name as list_name, l.type as list_type
+          FROM items i
+          JOIN lists l ON l.id = i.list_id
+          WHERE i.name LIKE ? OR i.notes LIKE ? OR i.tags_json LIKE ?
+          ORDER BY i.checked ASC, i.updated_at DESC
+          LIMIT 40
+        `).all(q, q, q);
+    return rows.map((r) => ({ ...hydrateItem(r), list_name: r.list_name, list_type: r.list_type }));
   }
 
   // ---------- Receipts ----------
@@ -1096,8 +1121,16 @@ export function createRepo(db) {
     return id;
   }
 
-  function getAgentAuditLog(limit = 40) {
-    return db.prepare('SELECT * FROM agent_audit_log ORDER BY created_at DESC LIMIT ?').all(limit).map((r) => ({
+  function getAgentAuditLog(limit = 40, userId = null) {
+    const rows = userId
+      ? db.prepare(`
+          SELECT a.* FROM agent_audit_log a
+          LEFT JOIN agent_tokens t ON t.id = a.token_id
+          WHERE t.user_id = ?
+          ORDER BY a.created_at DESC LIMIT ?
+        `).all(userId, limit)
+      : db.prepare('SELECT * FROM agent_audit_log ORDER BY created_at DESC LIMIT ?').all(limit);
+    return rows.map((r) => ({
       ...r,
       args: safeJson(r.args_json, {}),
       ok: Boolean(r.ok),
@@ -1106,6 +1139,7 @@ export function createRepo(db) {
 
   return {
     db,
+    isListMember,
     getSetting,
     setSetting,
     getUsers,

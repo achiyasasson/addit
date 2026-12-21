@@ -54,8 +54,8 @@ export function AiChatDrawer({ open, activeListId, activeListName, lang, onClose
       engine: 'AddIt Smart Engine',
       text:
         lang === 'he'
-          ? `שלום! אני סוכן ה-AI של AddIt ומחובר ישירות ל-17 כלי ה-MCP של הרשימות שלך.\nאפשר לבקש ממני להוסיף מתכונים שלמים, להשוות מחירים ברשתות בישראל, לסמן מוצרים בעגלה או לפתוח רשימות חדשות.`
-          : `Hi! I'm connected directly to AddIt's 17 MCP tools. Ask me to turn recipes into lists, compare supermarket prices, check off items, or create new lists.`,
+          ? `שלום! אפשר לבקש ממני להוסיף מוצרים או מתכון שלם לרשימה, לסמן פריטים בעגלה או להשוות מחירים ברשתות.`
+          : `Hi! Ask me to add items or recipes to your list, check items off, or compare supermarket prices.`,
       timestamp: new Date().toISOString(),
     },
   ]);
@@ -204,14 +204,11 @@ export function AiChatDrawer({ open, activeListId, activeListName, lang, onClose
             <div key={m.id} className={`chat-bubble ${m.role === 'user' ? 'is-user' : 'is-assistant'}`}>
               <div>{renderFormattedText(m.text)}</div>
               {m.tool_calls && m.tool_calls.length > 0 && (
-                <div style={{ marginTop: 'var(--space-2)', paddingTop: 'var(--space-2)', borderTop: 'var(--border-flat)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div style={{ marginTop: 'var(--space-2)', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {m.tool_calls.map((tc, idx) => (
-                    <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', fontSize: 'var(--text-note)' }}>
-                      <span className={`badge ${tc.ok ? 'badge-success' : 'badge-error'} num-ltr`} style={{ fontFamily: 'var(--font-mono)' }}>
-                        MCP: {tc.tool}
-                      </span>
-                      <span style={{ color: 'var(--color-text-2)' }}>{tc.summary}</span>
-                    </div>
+                    <span key={idx} className={`badge ${tc.ok ? 'badge-success' : 'badge-error'}`}>
+                      {tc.ok ? '✓ ' : '! '}{tc.summary}
+                    </span>
                   ))}
                 </div>
               )}
@@ -219,7 +216,7 @@ export function AiChatDrawer({ open, activeListId, activeListName, lang, onClose
           ))}
           {sending && (
             <div className="chat-bubble is-assistant">
-              {isHe ? 'מפעיל כלי MCP ומעדכן את הרשימה...' : 'Executing MCP tools...'}
+              {isHe ? 'מעדכן את הרשימה...' : 'Updating your list...'}
             </div>
           )}
           <div ref={endRef} />

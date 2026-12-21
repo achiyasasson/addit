@@ -353,4 +353,42 @@ describe('Cloudflare Worker + D1 Full Multi-User & OAuth 2.1 MCP Suite', () => {
     assert.equal(listJson.result.isError, false);
     assert.equal(listJson.result.structuredContent.lists.length, 2);
   });
+
+  it('defaults /oauth/authorize redirect_uri to single registered redirect_uri when omitted by Meta Muse (RFC 6749)', async () => {
+    const dcr = await req('/oauth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_name: 'Muse Omitted Redirect',
+        redirect_uris: ['https://muse.meta.ai/callback/single'],
+        token_endpoint_auth_method: 'none',
+      }),
+    });
+    assert.equal(dcr.status, 201);
+    const { client_id } = await dcr.json();
+
+    // GET /oauth/authorize WITHOUT redirect_uri query param
+    const getAuth = await req(`/oauth/authorize?client_id=${encodeURIComponent(client_id)}&state=muse_no_redir&response_type=code`);
+    assert.equal(getAuth.status, 200);
+    const html = await getAuth.text();
+    assert.match(html, /https:\/\/muse\.meta\.ai\/callback\/single/);
+
+    // POST /oauth/authorize WITHOUT redirect_uri field
+    const postAuth = await req('/oauth/authorize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        client_id,
+        client_name: 'Muse Omitted Redirect',
+        state: 'muse_no_redir',
+        decision: 'approve',
+        google_id_token: 'valid_google_jwt_yossi',
+      }).toString(),
+    });
+    assert.equal(postAuth.status, 302);
+    const loc = new URL(postAuth.headers.get('location'));
+    assert.equal(loc.origin + loc.pathname, 'https://muse.meta.ai/callback/single');
+    assert.equal(loc.searchParams.get('state'), 'muse_no_redir');
+    assert.ok(loc.searchParams.get('code').startsWith('addit_code_'));
+  });
 });

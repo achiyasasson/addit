@@ -337,9 +337,24 @@ export function createD1OAuthHandler(db, repo, { verifyGoogleToken = verifyFireb
 </html>`;
   }
 
+  async function resolveRedirectUri(clientId, requestedRedirectUri) {
+    const explicit = String(requestedRedirectUri || '').trim();
+    if (explicit) return explicit;
+    if (!clientId) return '';
+    const row = await db.prepare('SELECT redirect_uris_json FROM oauth_clients WHERE client_id = ?').bind(clientId).first();
+    if (!row?.redirect_uris_json) return '';
+    try {
+      const uris = JSON.parse(row.redirect_uris_json);
+      if (Array.isArray(uris) && uris.length === 1 && typeof uris[0] === 'string' && uris[0].trim()) {
+        return uris[0].trim();
+      }
+    } catch {}
+    return '';
+  }
+
   async function handleAuthorizeGet(url, origin, signedInUser = null) {
     const clientId = url.searchParams.get('client_id') || 'unknown_client';
-    const redirectUri = url.searchParams.get('redirect_uri') || '';
+    const redirectUri = await resolveRedirectUri(clientId, url.searchParams.get('redirect_uri') || '');
     const state = url.searchParams.get('state') || '';
     const scope = url.searchParams.get('scope') || 'read write';
     const resource = url.searchParams.get('resource') || `${origin}/mcp`;
@@ -388,11 +403,12 @@ export function createD1OAuthHandler(db, repo, { verifyGoogleToken = verifyFireb
       google_id_token = '',
     } = data;
 
-    if (!redirect_uri) {
+    const resolvedRedirectUri = await resolveRedirectUri(client_id, redirect_uri);
+    if (!resolvedRedirectUri) {
       return { status: 400, contentType: 'text/plain; charset=utf-8', body: 'Missing redirect_uri' };
     }
 
-    const target = new URL(redirect_uri);
+    const target = new URL(resolvedRedirectUri);
 
     if (decision !== 'approve') {
       target.searchParams.set('error', 'access_denied');
@@ -416,7 +432,7 @@ export function createD1OAuthHandler(db, repo, { verifyGoogleToken = verifyFireb
           body: await renderConsentHtml({
             clientId: client_id,
             clientName: client_name,
-            redirectUri: redirect_uri,
+            redirectUri: resolvedRedirectUri,
             state,
             scope,
             resource,
@@ -437,7 +453,7 @@ export function createD1OAuthHandler(db, repo, { verifyGoogleToken = verifyFireb
           body: await renderConsentHtml({
             clientId: client_id,
             clientName: client_name,
-            redirectUri: redirect_uri,
+            redirectUri: resolvedRedirectUri,
             state,
             scope,
             resource,
@@ -462,7 +478,7 @@ export function createD1OAuthHandler(db, repo, { verifyGoogleToken = verifyFireb
           body: await renderConsentHtml({
             clientId: client_id,
             clientName: client_name,
-            redirectUri: redirect_uri,
+            redirectUri: resolvedRedirectUri,
             state,
             scope,
             resource,
@@ -484,7 +500,7 @@ export function createD1OAuthHandler(db, repo, { verifyGoogleToken = verifyFireb
         body: await renderConsentHtml({
           clientId: client_id,
           clientName: client_name,
-          redirectUri: redirect_uri,
+          redirectUri: resolvedRedirectUri,
           state,
           scope,
           resource,
@@ -504,7 +520,7 @@ export function createD1OAuthHandler(db, repo, { verifyGoogleToken = verifyFireb
         INSERT INTO oauth_codes (code, client_id, client_name, redirect_uri, scope, resource, code_challenge, code_challenge_method, user_id, used, expires_at, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
       `)
-      .bind(code, client_id, client_name, redirect_uri, scope, resource, code_challenge || null, code_challenge_method || null, resolvedUserId, expiresAt, new Date().toISOString())
+      .bind(code, client_id, client_name, resolvedRedirectUri, scope, resource, code_challenge || null, code_challenge_method || null, resolvedUserId, expiresAt, new Date().toISOString())
       .run();
 
     target.searchParams.set('code', code);

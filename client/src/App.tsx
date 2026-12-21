@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, setCurrentActorName, subscribeEvents } from './api';
 import type { CatalogItem, Category, Lang, ListItem, ListType, MainTab, RecipeSummary, ShoppingList, ThemeMode, UnitOption, User } from './types';
 import { Sidebar } from './components/Sidebar';
+import { ListsHomeView } from './components/ListsHomeView';
 import { ListView } from './components/ListView';
 import { ItemInspector } from './components/ItemInspector';
 import { PriceCompareView } from './components/PriceCompareView';
@@ -23,6 +24,7 @@ export function App() {
   const [onlineClients, setOnlineClients] = useState(1);
 
   const [activeTab, setActiveTab] = useState<MainTab>('lists');
+  const [showListsHome, setShowListsHome] = useState(false);
   const [selectedItem, setSelectedItem] = useState<ListItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -283,10 +285,13 @@ export function App() {
         onToggleLang={toggleLang}
         onSelectTab={(tab) => {
           setActiveTab(tab);
+          if (tab === 'lists') setShowListsHome(true);
           if (tab !== 'lists') setSelectedItem(null);
         }}
         onSelectList={(id) => {
           setActiveListId(id);
+          setActiveTab('lists');
+          setShowListsHome(false);
           setSelectedItem(null);
         }}
         onCreateList={handleCreateList}
@@ -295,7 +300,27 @@ export function App() {
         onOpenAiDrawer={() => setAiDrawerOpen(true)}
       />
 
-      {activeTab === 'lists' && (
+      {activeTab === 'lists' && showListsHome && (
+        <ListsHomeView
+          lists={lists}
+          lang={lang}
+          onOpenSidebar={() => setSidebarOpen(true)}
+          onSelectList={(id) => {
+            setActiveListId(id);
+            setShowListsHome(false);
+          }}
+          onCreateList={handleCreateList}
+          onDeleteList={handleDeleteList}
+          onOpenShareForList={(id) => {
+            setActiveListId(id);
+            setShareOpen(true);
+          }}
+          onOpenAiDrawer={() => setAiDrawerOpen(true)}
+          onOpenAgentsHub={() => setActiveTab('agents')}
+        />
+      )}
+
+      {activeTab === 'lists' && !showListsHome && (
         <ListView
           list={activeList}
           allLists={lists}
@@ -305,8 +330,12 @@ export function App() {
           loading={loading}
           error={error}
           lang={lang}
+          theme={theme}
           onRetry={() => void loadBootstrap()}
-          onOpenSidebar={() => setSidebarOpen(true)}
+          onBackToHome={() => {
+            setSelectedItem(null);
+            setShowListsHome(true);
+          }}
           onSelectItem={(it) => setSelectedItem(it)}
           onAddQuickItem={handleAddQuickItem}
           onToggleItem={handleToggleItem}
@@ -418,7 +447,10 @@ export function App() {
         <button
           type="button"
           className={`mobile-nav-btn ${activeTab === 'lists' ? 'is-active' : ''}`}
-          onClick={() => setActiveTab('lists')}
+          onClick={() => {
+            if (activeTab === 'lists') setShowListsHome((v) => !v);
+            else setActiveTab('lists');
+          }}
         >
           <Icon name="cart" size={22} />
           <span>{isHe ? 'רשימות' : 'Lists'}</span>

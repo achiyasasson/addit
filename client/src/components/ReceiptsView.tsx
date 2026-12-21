@@ -85,28 +85,28 @@ export function ReceiptsView({ activeList, lang, onOpenSidebar, onRestockItems, 
 
   return (
     <div className="main-pane">
-      <header className="page-header">
-        <div className="page-header-row">
-          <div className="page-title-group">
-            <button type="button" className="icon-btn mobile-only" onClick={onOpenSidebar} aria-label={isHe ? 'תפריט' : 'Menu'}>
-              <Icon name="menu" size={24} />
+      <header className="addit-curved-header">
+        <div className="addit-bar-top">
+          <div className="addit-header-title-wrap">
+            <button type="button" className="addit-header-btn mobile-only" onClick={onOpenSidebar} aria-label={isHe ? 'תפריט' : 'Menu'}>
+              <Icon name="menu" size={22} />
             </button>
             <div>
-              <h1 className="page-title">{isHe ? 'קבלות שמורות ומעקב הוצאות' : 'Saved Receipts & Spending'}</h1>
-              <p className="page-subtitle">
-                {isHe ? 'שמור קבלות מהסופר, עקוב אחר ההוצאה החודשית והחזר פריטים לקנייה חוזרת בלחיצה' : 'Track grocery trips and restock items in one tap'}
-              </p>
+              <h1 className="addit-header-title">{isHe ? 'קבלות שמורות' : 'Saved Receipts'}</h1>
+              <div className="addit-header-sub">
+                <span>{isHe ? 'מעקב הוצאות והחזרת מוצרים לרשימה בלחיצה' : 'Track grocery trips and restock in one tap'}</span>
+              </div>
             </div>
           </div>
 
-          <div className="header-actions">
-            <button type="button" className="btn btn-secondary" onClick={() => setCreating((v) => !v)}>
-              <Icon name="plus" size={18} />
-              <span>{isHe ? 'הזן קבלה ידנית' : 'Manual Receipt'}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+            <button type="button" className="addit-header-pill" onClick={() => setCreating((v) => !v)}>
+              <Icon name="plus" size={15} />
+              <span>{isHe ? 'קבלה ידנית' : 'Manual'}</span>
             </button>
-            <button type="button" className="btn btn-primary" onClick={() => void handleSaveFromCart()}>
-              <Icon name="receipt" size={18} />
-              <span>{isHe ? 'שמור מהעגלה הפעילה' : 'Save Active Cart'}</span>
+            <button type="button" className="addit-header-pill" onClick={() => void handleSaveFromCart()}>
+              <Icon name="receipt" size={15} />
+              <span>{isHe ? 'שמור מהסל' : 'Save Cart'}</span>
             </button>
           </div>
         </div>

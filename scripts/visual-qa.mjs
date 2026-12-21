@@ -1,10 +1,10 @@
-// Headless Chrome CDP Visual QA & Screenshot Capture Script (Zero external dependencies)
+// Headless Chrome CDP Visual QA & Real-AddIt Comparison Screenshot Capture
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createAddItServer } from '../server/index.mjs';
 
-const OUT_DIR = process.argv[2] || '/home/achiyasasson/.gemini/antigravity/brain/b9319484-39a0-4934-9e36-44bc882f758b/scratch/qa';
+const OUT_DIR = process.argv[2] || '/home/achiyasasson/.gemini/antigravity/brain/b9319484-39a0-4934-9e36-44bc882f758b/scratch/qa_v2';
 fs.mkdirSync(OUT_DIR, { recursive: true });
 
 async function sleep(ms) {
@@ -64,7 +64,7 @@ async function run() {
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
 
-  const cdpPort = 9229;
+  const cdpPort = 9231;
   const chrome = spawn(
     '/usr/bin/google-chrome',
     [
@@ -116,87 +116,82 @@ async function run() {
       return stats;
     }
 
-    // 1. Desktop Light - Main Shopping List
-    await setViewport(1280, 800, false);
+    // 1. Mobile Light - Shopping List (Rows) -> Compare to screen_1.jpg & play_5.png
+    await setViewport(375, 812, true);
     await cdp.send('Page.navigate', { url: baseUrl });
-    await sleep(1200);
-    await cdp.eval(`document.documentElement.dataset.theme = 'light'; localStorage.setItem('addit.theme', 'light');`);
-    await sleep(300);
-    await auditLayout('01-desktop-light-list');
-    await cdp.screenshot('01-desktop-light-list.png');
+    await sleep(1100);
+    await cdp.eval(`document.documentElement.dataset.theme = 'light';`);
+    await sleep(250);
+    await auditLayout('01-mobile-shopping-light');
+    await cdp.screenshot('01-mobile-shopping-light.png');
 
-    // 2. Desktop Light - Open Item Inspector (3-pane)
-    await cdp.eval(`document.querySelector('.item-main')?.click()`);
-    await sleep(350);
-    await auditLayout('02-desktop-light-inspector');
-    await cdp.screenshot('02-desktop-light-inspector.png');
-    await cdp.eval(`document.querySelector('.inspector-head .icon-btn:last-child')?.click()`);
+    // 2. Mobile Dark - Shopping List -> Compare to play_7.png
+    await cdp.eval(`document.documentElement.dataset.theme = 'dark';`);
+    await sleep(250);
+    await auditLayout('02-mobile-shopping-dark');
+    await cdp.screenshot('02-mobile-shopping-dark.png');
+    await cdp.eval(`document.documentElement.dataset.theme = 'light';`);
     await sleep(200);
 
-    // 3. Desktop Light - Visual Tiles View
-    await cdp.eval(`[...document.querySelectorAll('.seg-btn')].find(b => b.textContent.includes('אריחים'))?.click()`);
-    await sleep(450);
-    await auditLayout('03-desktop-light-tiles');
-    await cdp.screenshot('03-desktop-light-tiles.png');
-
-    // 4. Desktop Light - Receipt View
-    await cdp.eval(`[...document.querySelectorAll('.seg-btn')].find(b => b.textContent.includes('קבלה'))?.click()`);
-    await sleep(450);
-    await auditLayout('04-desktop-light-receipt');
-    await cdp.screenshot('04-desktop-light-receipt.png');
-
-    // Return to Rows
-    await cdp.eval(`[...document.querySelectorAll('.seg-btn')].find(b => b.textContent.includes('שורות'))?.click()`);
-    await sleep(300);
-
-    // 5. Desktop Light - Price Comparison View
-    await cdp.eval(`[...document.querySelectorAll('.sb-nav-item')].find(b => b.textContent.includes('השוואת מחירים'))?.click()`);
-    await sleep(600);
-    await auditLayout('05-desktop-light-prices');
-    await cdp.screenshot('05-desktop-light-prices.png');
-
-    // 6. Desktop Light - AI Agents & MCP Hub
-    await cdp.eval(`[...document.querySelectorAll('.sb-nav-item')].find(b => b.textContent.includes('סוכני AI'))?.click()`);
-    await sleep(600);
-    await cdp.eval(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('בדוק חיבור MCP חי'))?.click()`);
-    await sleep(500);
-    await auditLayout('06-desktop-light-agents');
-    await cdp.screenshot('06-desktop-light-agents.png');
-
-    // 7. Desktop Dark - List + Open AI Chat Drawer (live agent chat)
-    await cdp.eval(`[...document.querySelectorAll('.sb-nav-item')].find(b => b.textContent.includes('הרשימות שלי'))?.click()`);
-    await sleep(400);
-    await cdp.eval(`document.documentElement.dataset.theme = 'dark';`);
-    await sleep(300);
-    await cdp.eval(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('עוזר AI'))?.click()`);
-    await sleep(400);
-    await cdp.eval(`[...document.querySelectorAll('.drawer-panel .quick-chip')].find(b => b.textContent.includes('שקשוקה'))?.click()`);
-    await sleep(700);
-    await auditLayout('07-desktop-dark-ai-drawer');
-    await cdp.screenshot('07-desktop-dark-ai-drawer.png');
-    await cdp.eval(`document.querySelector('.drawer-panel .modal-head .icon-btn:last-child')?.click()`);
+    // 3. Mobile Light - 3-Col Picture Tiles -> Compare to play_8.png
+    await cdp.eval(`document.querySelector('[aria-label="תפריט תצוגה ואפשרויות"]')?.click()`);
     await sleep(250);
+    await cdp.eval(`[...document.querySelectorAll('.addit-dropdown-menu button')].find(b => b.textContent.includes('אריחים'))?.click()`);
+    await sleep(450);
+    await auditLayout('03-mobile-tiles-light');
+    await cdp.screenshot('03-mobile-tiles-light.png');
 
-    // 8. Mobile 375x812 - Light Mode - Main Shopping List
-    await cdp.eval(`document.documentElement.dataset.theme = 'light';`);
-    await setViewport(375, 812, true);
+    // Switch back to Rows
+    await cdp.eval(`document.querySelector('[aria-label="תפריט תצוגה ואפשרויות"]')?.click()`);
+    await sleep(200);
+    await cdp.eval(`[...document.querySelectorAll('.addit-dropdown-menu button')].find(b => b.textContent.includes('שורות'))?.click()`);
+    await sleep(300);
+
+    // 4. Mobile Light - Home Lists Hub ("הרשימות שלי") -> Compare to screen_2.jpg
+    await cdp.eval(`document.querySelector('[aria-label="חזרה לרשימות שלי"]')?.click()`);
     await sleep(400);
-    await auditLayout('08-mobile-light-list');
-    await cdp.screenshot('08-mobile-light-list.png');
+    await auditLayout('04-mobile-home-lists');
+    await cdp.screenshot('04-mobile-home-lists.png');
 
-    // 9. Mobile 375x812 - Dark Mode - AI Agents Hub
-    await cdp.eval(`document.documentElement.dataset.theme = 'dark';`);
-    await cdp.eval(`[...document.querySelectorAll('.mobile-nav-btn')].find(b => b.textContent.includes('סוכני AI'))?.click()`);
+    // 5. Mobile Light - Task List ("משימות לבית") -> Compare to screen_3.jpg & play_2.png
+    await cdp.eval(`[...document.querySelectorAll('.addit-floating-tab')].find(b => b.textContent.includes('משימות'))?.click()`);
+    await sleep(300);
+    await cdp.eval(`document.querySelector('.addit-list-card')?.click()`);
+    await sleep(450);
+    await auditLayout('05-mobile-tasks-light');
+    await cdp.screenshot('05-mobile-tasks-light.png');
+
+    // 6. Mobile Light - Price Comparison -> Compare to screen_4.jpg & play_6.png
+    await cdp.eval(`[...document.querySelectorAll('.mobile-nav-btn')].find(b => b.textContent.includes('מחירים'))?.click()`);
+    await sleep(600);
+    await auditLayout('06-mobile-prices-light');
+    await cdp.screenshot('06-mobile-prices-light.png');
+
+    // 7. Desktop Light - Main Shopping List
+    await setViewport(1280, 800, false);
+    await cdp.eval(`[...document.querySelectorAll('.sb-list-row')].find(b => b.textContent.includes('קניות שבועיות'))?.click()`);
     await sleep(500);
-    await auditLayout('09-mobile-dark-agents');
-    await cdp.screenshot('09-mobile-dark-agents.png');
+    await auditLayout('07-desktop-shopping-light');
+    await cdp.screenshot('07-desktop-shopping-light.png');
+
+    // 8. Desktop Light - Share Modal (Compare to play_3.png)
+    await cdp.eval(`document.querySelector('[aria-label="שיתוף והיסטוריה"]')?.click()`);
+    await sleep(350);
+    await auditLayout('08-desktop-share-modal');
+    await cdp.screenshot('08-desktop-share-modal.png');
+    await cdp.eval(`document.querySelector('.modal-card .addit-header-btn')?.click()`);
+    await sleep(200);
+
+    // 9. Desktop Light - AI Agents Hub
+    await cdp.eval(`[...document.querySelectorAll('.sb-nav-item')].find(b => b.textContent.includes('סוכני AI'))?.click()`);
+    await sleep(500);
+    await auditLayout('09-desktop-agents-hub');
+    await cdp.screenshot('09-desktop-agents-hub.png');
 
     console.log('[QA] Console errors:', cdp.consoleErrors.length, cdp.consoleErrors);
     console.log('[QA] Page errors:', cdp.pageErrors.length, cdp.pageErrors);
     cdp.close();
-    if (cdp.consoleErrors.length > 0 || cdp.pageErrors.length > 0) {
-      process.exitCode = 1;
-    }
+    if (cdp.consoleErrors.length > 0 || cdp.pageErrors.length > 0) process.exitCode = 1;
   } finally {
     chrome.kill('SIGKILL');
     await new Promise((r) => server.close(r));

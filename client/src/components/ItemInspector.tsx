@@ -135,13 +135,14 @@ export function ItemInspector({
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-1)' }}>
           <button
             type="button"
-            className={`icon-btn ${starred ? 'is-active' : ''}`}
+            className="addit-header-btn"
+            style={{ width: 38, height: 38, color: starred ? '#E5B95C' : 'var(--color-header-text)' }}
             onClick={() => setStarred((s) => !s)}
             aria-label={isHe ? 'סמן בכוכב' : 'Toggle star'}
           >
             <Icon name={starred ? 'star-filled' : 'star'} size={20} />
           </button>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label={isHe ? 'סגור' : 'Close'}>
+          <button type="button" className="addit-header-btn" style={{ width: 38, height: 38 }} onClick={onClose} aria-label={isHe ? 'סגור' : 'Close'}>
             <Icon name="x" size={20} />
           </button>
         </div>

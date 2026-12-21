@@ -244,29 +244,31 @@ export function AgentsHubView({ lang, onOpenSidebar, onOpenAiDrawer, onNotify }:
 
   return (
     <div className="main-pane">
-      <header className="page-header">
-        <div className="page-header-row">
-          <div className="page-title-group">
-            <button type="button" className="icon-btn mobile-only" onClick={onOpenSidebar} aria-label={isHe ? 'תפריט' : 'Menu'}>
-              <Icon name="menu" size={24} />
+      <header className="addit-curved-header">
+        <div className="addit-bar-top">
+          <div className="addit-header-title-wrap">
+            <button type="button" className="addit-header-btn mobile-only" onClick={onOpenSidebar} aria-label={isHe ? 'תפריט' : 'Menu'}>
+              <Icon name="menu" size={22} />
             </button>
             <div>
-              <h1 className="page-title">{isHe ? 'חיבור סוכני AI ו-MCP' : 'AI Agents & MCP Connectivity'}</h1>
-              <p className="page-subtitle">
-                {isHe
-                  ? 'פתוח ובחינם: חברו כל סוכן AI (Claude, ChatGPT, Antigravity, Cursor, n8n ועוד) לרשימות בזמן אמת'
-                  : 'Free & open: connect Claude, ChatGPT, Antigravity, Cursor, n8n, or any custom AI agent in real time'}
-              </p>
+              <h1 className="addit-header-title">{isHe ? 'עוזרי AI וחיבור MCP' : 'AI Agents & MCP'}</h1>
+              <div className="addit-header-sub">
+                <span>
+                  {isHe
+                    ? 'חברו את AddIt ל-Claude, ChatGPT, Antigravity, Cursor וכל סוכן AI — בחינם'
+                    : 'Connect Claude, ChatGPT, Antigravity, Cursor & any AI agent — free'}
+                </span>
+              </div>
             </div>
           </div>
-          <div className="header-actions">
-            <button type="button" className="btn btn-secondary" onClick={onOpenAiDrawer}>
-              <Icon name="sparkles" size={18} />
-              <span>{isHe ? 'נסה את העוזר המובנה' : 'Open Built-in AI'}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
+            <button type="button" className="addit-header-pill" onClick={onOpenAiDrawer}>
+              <Icon name="sparkles" size={15} />
+              <span>{isHe ? 'עוזר AI' : 'AI Chat'}</span>
             </button>
-            <button type="button" className="btn btn-primary" onClick={() => void handleTestMcp()} disabled={testing}>
-              <Icon name="terminal" size={18} />
-              <span>{testing ? (isHe ? 'בודק...' : 'Testing...') : (isHe ? 'בדוק חיבור MCP חי' : 'Test Live MCP')}</span>
+            <button type="button" className="addit-header-pill" onClick={() => void handleTestMcp()} disabled={testing}>
+              <Icon name="terminal" size={15} />
+              <span>{testing ? (isHe ? 'בודק...' : 'Testing...') : (isHe ? 'בדוק MCP' : 'Test MCP')}</span>
             </button>
           </div>
         </div>

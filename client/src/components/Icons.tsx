@@ -288,6 +288,64 @@ export function Icon({ name, size = 20, className = '' }: IconProps) {
           <path d="M15 6l-6 6 6 6" />
         </svg>
       );
+    case 'chevron-right':
+      return (
+        <svg {...common}>
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+      );
+    case 'cloud-check':
+      return (
+        <svg {...common}>
+          <path d="M7 18h10.5a3.5 3.5 0 0 0 .5-6.96A5.5 5.5 0 0 0 7.2 9.4 3.8 3.8 0 0 0 7 18z" />
+          <path d="M9.5 13.5l1.8 1.8 3.5-3.5" />
+        </svg>
+      );
+    case 'more-vertical':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="5.5" r="1.25" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none" />
+          <circle cx="12" cy="18.5" r="1.25" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case 'info':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 11v5" />
+          <circle cx="12" cy="8" r="0.8" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case 'bell':
+      return (
+        <svg {...common}>
+          <path d="M18 15H6c1.2-1.2 1.8-2.5 1.8-5a4.2 4.2 0 1 1 8.4 0c0 2.5.6 3.8 1.8 5z" />
+          <path d="M10 18a2 2 0 0 0 4 0" />
+        </svg>
+      );
+    case 'map-pin':
+      return (
+        <svg {...common}>
+          <path d="M12 20.5s-6.5-5.2-6.5-10a6.5 6.5 0 1 1 13 0c0 4.8-6.5 10-6.5 10z" />
+          <circle cx="12" cy="10.5" r="2.2" />
+        </svg>
+      );
+    case 'edit':
+      return (
+        <svg {...common}>
+          <path d="M4 20h4.2L19 9.2 14.8 5 4 15.8V20z" />
+          <path d="M13 6.8l4.2 4.2" />
+        </svg>
+      );
+    case 'basket':
+      return (
+        <svg {...common}>
+          <path d="M5 10h14l-1.4 8.2a2 2 0 0 1-2 1.8H8.4a2 2 0 0 1-2-1.8L5 10z" />
+          <path d="M8.5 10L11 5M15.5 10L13 5" />
+          <path d="M9.5 14v3M12 14v3M14.5 14v3" />
+        </svg>
+      );
     case 'grip':
       return (
         <svg {...common}>

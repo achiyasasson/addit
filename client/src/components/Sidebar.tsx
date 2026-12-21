@@ -84,7 +84,8 @@ export function Sidebar({
           </div>
           <button
             type="button"
-            className="icon-btn mobile-only"
+            className="addit-header-btn mobile-only"
+            style={{ width: 38, height: 38 }}
             onClick={onClose}
             aria-label={isHe ? 'סגור תפריט' : 'Close menu'}
           >
@@ -158,7 +159,7 @@ export function Sidebar({
                   <button
                     type="button"
                     className={`sb-list-row ${activeTab === 'lists' && activeListId === lst.id ? 'is-active' : ''}`}
-                    onClick={() => { onSelectList(lst.id); onSelectTab('lists'); onClose(); }}
+                    onClick={() => { onSelectList(lst.id); onClose(); }}
                   >
                     <span className="sb-list-dot" style={{ background: lst.color }} aria-hidden="true" />
                     <span className="truncate">{lst.name}</span>
@@ -204,7 +205,7 @@ export function Sidebar({
                   <button
                     type="button"
                     className={`sb-list-row ${activeTab === 'lists' && activeListId === lst.id ? 'is-active' : ''}`}
-                    onClick={() => { onSelectList(lst.id); onSelectTab('lists'); onClose(); }}
+                    onClick={() => { onSelectList(lst.id); onClose(); }}
                   >
                     <Icon name="tasks" size={18} />
                     <span className="truncate">{lst.name}</span>

@@ -132,7 +132,7 @@ export function AiChatDrawer({ open, activeListId, activeListName, lang, onClose
               <Icon name="bot" size={22} />
               <span>{isHe ? 'עוזר AddIt AI' : 'AddIt AI Agent'}</span>
             </h2>
-            <div style={{ fontSize: 'var(--text-note)', color: 'var(--color-text-2)' }}>
+            <div style={{ fontSize: 'var(--text-note)', color: 'var(--color-header-muted)' }}>
               {isHe ? `פועל על: ${activeListName}` : `Active list: ${activeListName}`} ·{' '}
               {llmConfig.provider === 'local' ? (isHe ? 'מנוע מקומי חכם' : 'Built-in Smart Engine') : llmConfig.provider}
             </div>
@@ -140,14 +140,15 @@ export function AiChatDrawer({ open, activeListId, activeListName, lang, onClose
           <div style={{ display: 'flex', gap: 'var(--space-1)' }}>
             <button
               type="button"
-              className={`icon-btn ${showLlmConfig ? 'is-active' : ''}`}
+              className="addit-header-btn"
+              style={{ width: 38, height: 38 }}
               onClick={() => setShowLlmConfig((v) => !v)}
               title={isHe ? 'חבר מפתח Gemini / OpenAI / OpenRouter' : 'Connect custom LLM API key'}
               aria-label={isHe ? 'הגדרות מודל AI' : 'AI model settings'}
             >
               <Icon name="sliders" size={20} />
             </button>
-            <button type="button" className="icon-btn" onClick={onClose} aria-label={isHe ? 'סגור' : 'Close'}>
+            <button type="button" className="addit-header-btn" style={{ width: 38, height: 38 }} onClick={onClose} aria-label={isHe ? 'סגור' : 'Close'}>
               <Icon name="x" size={20} />
             </button>
           </div>

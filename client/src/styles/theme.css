@@ -1,13 +1,14 @@
 /* ==========================================================================
-   AddIt Pro — Locked Design System Tokens (theme.css)
-   IRON RULE: Every UI screen and component pulls ALL colors, spacing, font
-   sizes, heights, corner radii, elevations, icon sizes, and motion tokens
-   exclusively from this file. Zero hardcoded UI hex colors in app.css.
-   Verified WCAG 2.1 AA contrast across Light & Dark themes.
+   AddIt Pro — Exact Real-App Design System Tokens (theme.css)
+   Matched faithfully to the official 2026 AddIt iOS / Android / Web app:
+   - Signature Deep Navy Headers (#0E2A47) with curved bottom radius (24px)
+   - Warm Off-White Canvas (#F6F7F4) + Crisp White Strips (#FFFFFF)
+   - Warm Charcoal Dark Mode (#121312 canvas, #1C1D1B rows, #181918 header)
+   - Verified WCAG 2.1 AA contrast across Light & Dark themes
    ========================================================================== */
 
 :root {
-  /* 1 · Spacing Scale (4, 8, 12, 16, 24, 32, 48) */
+  /* 1 · Spacing Scale */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -16,7 +17,7 @@
   --space-6: 32px;
   --space-7: 48px;
 
-  /* 2 · Typography Scale (Single Hebrew font: Heebo, 3 weights, min 12px) */
+  /* 2 · Typography Scale (Heebo Hebrew UI font) */
   --font: 'Heebo', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, monospace;
   --text-note: 12px;
@@ -30,55 +31,60 @@
   --weight-medium: 500;
   --weight-bold: 700;
   --lh-tight: 1.25;
-  --lh-body: 1.5;
+  --lh-body: 1.45;
 
-  /* 3 · Control & Tap Target Heights (Thumb Zone >= 44px) */
+  /* 3 · Dimensions & Tap Targets */
   --tap-min: 44px;
   --control-height: 48px;
-  --row-height: 56px;
-  --nav-height: 64px;
-  --sidebar-w: 272px;
+  --row-height: 54px;
+  --nav-height: 62px;
+  --sidebar-w: 288px;
   --inspector-w: 360px;
 
-  /* 4 · 9 Semantic Color Roles — Light Theme (Authentic AddIt Navy + Botanical Green) */
-  --color-bg: #F6F7F5;
+  /* 4 · AddIt Official Color Roles — Light Theme */
+  --color-bg: #F6F7F4;
   --color-surface: #FFFFFF;
-  --color-surface-2: #EEF1EC;
-  --color-border: #D9DFD8;
-  --color-border-strong: #BFC7BE;
+  --color-surface-2: #F0F1EC;
+  --color-border: #E5E7E2;
+  --color-border-strong: #CCD1CA;
   --color-text: #101417;
-  --color-text-2: #4E585E;
+  --color-text-2: #545E64;
   --color-primary: #0E2A47;
-  --color-primary-hover: #183E66;
-  --color-primary-soft: #E1EAF4;
+  --color-primary-hover: #173B61;
+  --color-primary-soft: #E4ECF5;
   --color-on-primary: #FFFFFF;
-  --color-success: #1F6A4F;
-  --color-success-soft: #DFEFE8;
+  --color-header-bg: #0E2A47;
+  --color-header-text: #FFFFFF;
+  --color-header-muted: #BDD0E4;
+  --color-header-chip: rgba(255, 255, 255, 0.14);
+  --color-success: #1E7A56;
+  --color-success-soft: #E0F2EA;
   --color-on-success: #FFFFFF;
   --color-warning: #8A5A00;
-  --color-warning-soft: #F7ECDA;
-  --color-error: #B33226;
-  --color-error-soft: #F8E2DF;
+  --color-warning-soft: #FBF0DC;
+  --color-error: #C03428;
+  --color-error-soft: #FCE8E6;
   --color-on-error: #FFFFFF;
-  --color-inverse-bg: #101417;
+  --color-inverse-bg: #0E2A47;
   --color-inverse-text: #FFFFFF;
-  --color-scrim: rgba(16, 20, 23, 0.48);
+  --color-scrim: rgba(14, 23, 35, 0.48);
 
   /* 5 · Corner Radius Scale */
-  --radius-field: 8px;
+  --radius-field: 10px;
   --radius-button: 12px;
   --radius-card: 16px;
-  --radius-sheet: 20px;
+  --radius-header: 24px;
+  --radius-sheet: 22px;
   --radius-full: 999px;
 
-  /* 6 · Exactly 2 Surface Elevations (Hairline Border OR Soft Float, never both) */
+  /* 6 · Elevations */
   --border-flat: 1px solid var(--color-border);
-  --shadow-float: 0 10px 28px rgba(16, 20, 23, 0.14);
+  --shadow-card: 0 2px 8px rgba(14, 42, 71, 0.05);
+  --shadow-float: 0 10px 28px rgba(14, 42, 71, 0.16);
 
-  /* 7 · Uniform Stroke SVG Icons */
+  /* 7 · Icons */
   --icon-sm: 20px;
   --icon-md: 24px;
-  --icon-stroke: 1.75;
 
   /* 8 · Purposeful Motion */
   --motion-small: 150ms;
@@ -90,18 +96,23 @@
 }
 
 :root[data-theme='dark'] {
-  --color-bg: #141514;
-  --color-surface: #1D1F1D;
-  --color-surface-2: #272A27;
-  --color-border: #333733;
-  --color-border-strong: #4A504A;
+  /* Official AddIt Night Mode (Warm Charcoal Obsidian — exact match to Play Store dark screenshot) */
+  --color-bg: #121312;
+  --color-surface: #1C1D1B;
+  --color-surface-2: #262825;
+  --color-border: #2C2E2B;
+  --color-border-strong: #444743;
   --color-text: #F2F3EF;
-  --color-text-2: #ADB4AE;
+  --color-text-2: #A6ABA5;
   --color-primary: #E8EFEA;
   --color-primary-hover: #FFFFFF;
-  --color-primary-soft: #2B343D;
+  --color-primary-soft: #26323D;
   --color-on-primary: #101417;
-  --color-success: #5BC494;
+  --color-header-bg: #181A18;
+  --color-header-text: #F2F3EF;
+  --color-header-muted: #9FA59F;
+  --color-header-chip: rgba(255, 255, 255, 0.09);
+  --color-success: #4CC08C;
   --color-success-soft: #1B3328;
   --color-on-success: #0C1A13;
   --color-warning: #E5B95C;
@@ -111,8 +122,9 @@
   --color-on-error: #1A0B09;
   --color-inverse-bg: #F2F3EF;
   --color-inverse-text: #101417;
-  --color-scrim: rgba(0, 0, 0, 0.68);
-  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.52);
+  --color-scrim: rgba(0, 0, 0, 0.72);
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.56);
 
   color-scheme: dark;
 }
@@ -125,7 +137,6 @@
   }
 }
 
-/* Base Reset & RTL Utilities */
 *, *::before, *::after {
   box-sizing: border-box;
 }
@@ -158,7 +169,6 @@ button {
   outline-offset: 2px;
 }
 
-/* Two allowed elevation surfaces */
 .surface-flat {
   background: var(--color-surface);
   border: var(--border-flat);
@@ -172,7 +182,6 @@ button {
   border: none;
 }
 
-/* RTL numeric & code protection */
 .num-ltr {
   direction: ltr;
   unicode-bidi: isolate;

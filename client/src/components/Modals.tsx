@@ -62,11 +62,23 @@ export function ShareHistoryModal({
   return (
     <div className="modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label={isHe ? 'שיתוף והיסטוריה' : 'Share & History'}>
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <h2 className="modal-title">{list.name}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label={isHe ? 'סגור' : 'Close'}>
-            <Icon name="x" size={20} />
-          </button>
+        <div className="modal-head is-curved" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 'var(--space-2)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span style={{ fontSize: 'var(--text-note)', color: 'var(--color-header-muted)' }}>
+              {isHe ? 'שיתוף רשימה בזמן אמת' : 'Real-Time List Sharing'}
+            </span>
+            <button type="button" className="addit-header-btn" style={{ width: 36, height: 36 }} onClick={onClose} aria-label={isHe ? 'סגור' : 'Close'}>
+              <Icon name="x" size={20} />
+            </button>
+          </div>
+          <div>
+            <h2 className="modal-title" style={{ fontSize: 'var(--text-title)' }}>
+              {isHe ? `שיתוף ${list.name}` : `Share ${list.name}`}
+            </h2>
+            <p style={{ margin: '4px 0 0', fontSize: 'var(--text-note)', color: 'var(--color-header-muted)' }}>
+              {isHe ? 'לכל מי שיש גישה יוכל להוסיף, לסמן ולערוך פריטים.' : 'Anyone with access can add, check off, and edit items.'}
+            </p>
+          </div>
         </div>
 
         <div style={{ padding: 'var(--space-3) var(--space-5) 0' }}>
@@ -238,7 +250,7 @@ export function RecipePasteModal({
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <h2 className="modal-title">{isHe ? 'הפיכת מתכון או טקסט לרשימת קניות' : 'Recipe & Smart Text Import'}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label={isHe ? 'סגור' : 'Close'}>
+          <button type="button" className="addit-header-btn" style={{ width: 36, height: 36 }} onClick={onClose} aria-label={isHe ? 'סגור' : 'Close'}>
             <Icon name="x" size={20} />
           </button>
         </div>
@@ -353,7 +365,7 @@ export function BarcodeModal({
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <h2 className="modal-title">{isHe ? 'חיפוש וסריקת ברקוד (ישראל 729)' : 'Israeli Barcode Lookup'}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label={isHe ? 'סגור' : 'Close'}>
+          <button type="button" className="addit-header-btn" style={{ width: 36, height: 36 }} onClick={onClose} aria-label={isHe ? 'סגור' : 'Close'}>
             <Icon name="x" size={20} />
           </button>
         </div>
